@@ -3,6 +3,8 @@
   "version": "0.1.1",
   "private": true,
   "description": "CuePilot — Voice-and-Gaze-Guided Autonomous Demo Studio",
+  "author": "Sadman Yasar",
+  "license": "GPL-3.0-only",
   "main": "dist-electron/main.js",
   "engines": {
     "node": ">=24.0.0"
