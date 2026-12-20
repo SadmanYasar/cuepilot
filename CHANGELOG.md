@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.2](https://github.com/SadmanYasar/cuepilot/compare/v0.1.1...v0.1.2) (2026-12-20)
+
+
+### 🐛 Bug Fixes
+
+* **release:** unset empty CSC_LINK on macOS builds and switch license to GPL-3.0 ([#13](https://github.com/SadmanYasar/cuepilot/issues/13)) ([2b4cafd](https://github.com/SadmanYasar/cuepilot/commit/2b4cafdfc7d35f47c03f5d39a4cebf3ca0a059b7))
+
 ## [0.1.1](https://github.com/SadmanYasar/cuepilot/compare/v0.1.0...v0.1.1) (2026-12-20)
 
 
