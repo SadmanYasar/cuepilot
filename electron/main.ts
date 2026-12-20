@@ -6,6 +6,7 @@ import dotenv from 'dotenv';
 import { app, BrowserWindow, ipcMain, Menu, screen, type MenuItemConstructorOptions } from 'electron';
 import { CDPController } from './cdp-controller';
 import { FFmpegExporter } from './ffmpeg-exporter';
+import { checkForUpdates } from './updater';
 import { compileScriptCues } from '../src/core/prep-engine';
 import { executeChoreographedAction } from '../src/core/motion-engine';
 import { DecisionsConductor } from '../src/core/decisions-client';
@@ -144,6 +145,37 @@ let settings: StudioSettings = {
   showGazeHud: true,
   experimentalGazeMode: process.env.CUEPILOT_EXPERIMENTAL_GAZE === '1',
 };
+
+function getUserSettingsPath(): string {
+  return path.join(app.getPath('userData'), 'settings.json');
+}
+
+function loadPersistedSettings(): void {
+  try {
+    const filePath = getUserSettingsPath();
+    if (!fs.existsSync(filePath)) return;
+    const raw = fs.readFileSync(filePath, 'utf8');
+    const saved = JSON.parse(raw) as Partial<StudioSettings>;
+    settings = {
+      ...settings,
+      ...saved,
+      // Always honor live active CDP port probed on this startup
+      cdpPort: activeCdpPort,
+    };
+  } catch (err) {
+    console.warn('[cuepilot] Failed to read persisted userData settings:', err);
+  }
+}
+
+function persistSettingsToDisk(): void {
+  try {
+    const filePath = getUserSettingsPath();
+    fs.mkdirSync(path.dirname(filePath), { recursive: true });
+    fs.writeFileSync(filePath, JSON.stringify(settings, null, 2), { mode: 0o600 });
+  } catch (err) {
+    console.warn('[cuepilot] Failed to persist userData settings:', err);
+  }
+}
 
 let mainWindow: BrowserWindow | null = null;
 let teleprompterWindow: BrowserWindow | null = null;
@@ -464,7 +496,8 @@ function registerIpcHandlers(): void {
   ipcMain.handle('cuepilot:get-settings', async () => ({ ...settings }));
 
   ipcMain.handle('cuepilot:update-settings', async (_e, patch: Partial<StudioSettings>) => {
-    settings = { ...settings, ...patch };
+    settings = { ...settings, ...patch, cdpPort: activeCdpPort };
+    persistSettingsToDisk();
     return { ...settings };
   });
 
@@ -507,14 +540,44 @@ async function bootstrap(): Promise<void> {
   }
 
   await app.whenReady();
+  loadPersistedSettings();
 
   const menuTemplate: MenuItemConstructorOptions[] = [
-    ...(process.platform === 'darwin' ? [{ role: 'appMenu' as const }] : []),
+    ...(process.platform === 'darwin'
+      ? [
+          {
+            label: app.name,
+            submenu: [
+              { role: 'about' as const },
+              {
+                label: 'Check for Updates…',
+                click: () => {
+                  void checkForUpdates({ silent: false });
+                },
+              },
+              { type: 'separator' as const },
+              { role: 'services' as const },
+              { type: 'separator' as const },
+              { role: 'hide' as const },
+              { role: 'hideOthers' as const },
+              { role: 'unhide' as const },
+              { type: 'separator' as const },
+              { role: 'quit' as const },
+            ],
+          },
+        ]
+      : []),
     { role: 'editMenu' as const },
     { role: 'viewMenu' as const },
     { role: 'windowMenu' as const },
   ];
   Menu.setApplicationMenu(Menu.buildFromTemplate(menuTemplate));
+
+  if (app.isPackaged) {
+    setTimeout(() => {
+      void checkForUpdates({ silent: true });
+    }, 8000);
+  }
 
   await startStaticServer().catch((err) => {
     console.warn('[cuepilot] Static server failed to start:', err);

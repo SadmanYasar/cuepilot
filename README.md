@@ -81,7 +81,27 @@ flowchart LR
 
 ---
 
-## ⚡ Quick Start
+## 📦 Download
+
+Download the latest pre-built desktop installer from **[GitHub Releases](../../releases/latest)**:
+
+| Platform | Installer | Architecture |
+| :--- | :--- | :--- |
+| **macOS** | `CuePilot-x.y.z-arm64.dmg` | Apple Silicon (M1 / M2 / M3 / M4) |
+| **macOS** | `CuePilot-x.y.z-x64.dmg` | Intel Mac |
+| **Windows** | `CuePilot-Setup-x.y.z-x64.exe` | Windows 10 / 11 (x64) |
+| **Linux** | `CuePilot-x.y.z-x64.AppImage` | Linux (x64) |
+
+> **macOS Gatekeeper Note (Unsigned Open-Source Builds):** If macOS says *"CuePilot cannot be opened because the developer cannot be verified"*, drag `CuePilot.app` into `/Applications` and run:
+> ```bash
+> xattr -cr /Applications/CuePilot.app
+> ```
+>
+> **API Key Setup (BYOK):** Launch CuePilot and open **Settings (⚙)** to paste your `GEMINI_API_KEY` (saved privately in your OS user data folder with `0600` permissions), or leave it blank to try **Simulation Mode** immediately.
+
+---
+
+## ⚡ Quick Start (Run from Source)
 
 ### Prerequisites
 - **Node.js** `24+`

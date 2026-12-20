@@ -4,7 +4,11 @@ copyright: Copyright © 2026 CuePilot
 
 directories:
   output: release
-  buildResources: docs
+  buildResources: build
+
+publish:
+  - provider: github
+    releaseType: release
 
 files:
   - dist/**/*
