@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="320" viewBox="0 0 1200 320" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1200" y2="320" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0B0B10"/>
+      <stop offset="50%" stop-color="#12121A"/>
+      <stop offset="100%" stop-color="#0B0B10"/>
+    </linearGradient>
+    <radialGradient id="glow1" cx="30%" cy="40%" r="55%">
+      <stop offset="0%" stop-color="#6366F1" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#6366F1" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glow2" cx="78%" cy="55%" r="45%">
+      <stop offset="0%" stop-color="#10B981" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#10B981" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="iconGrad" x1="0" y1="0" x2="88" y2="88" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#818CF8"/>
+      <stop offset="55%" stop-color="#6366F1"/>
+      <stop offset="100%" stop-color="#4338CA"/>
+    </linearGradient>
+    <linearGradient id="bezierStroke" x1="650" y1="220" x2="1060" y2="95" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#6366F1" stop-opacity="0.15"/>
+      <stop offset="60%" stop-color="#818CF8" stop-opacity="0.85"/>
+      <stop offset="100%" stop-color="#34D399" stop-opacity="0.95"/>
+    </linearGradient>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M 32 0 L 0 0 0 32" fill="none" stroke="rgba(255,255,255,0.035)" stroke-width="1"/>
+    </pattern>
+  </defs>
+
+  <!-- Outer card -->
+  <rect width="1200" height="320" rx="20" fill="url(#bg)"/>
+  <rect width="1200" height="320" rx="20" fill="url(#grid)"/>
+  <rect width="1200" height="320" rx="20" fill="url(#glow1)"/>
+  <rect width="1200" height="320" rx="20" fill="url(#glow2)"/>
+  <rect x="0.75" y="0.75" width="1198.5" height="318.5" rx="19.25" stroke="rgba(255,255,255,0.1)" stroke-width="1.5"/>
+
+  <!-- Subtle macOS window dots top-left -->
+  <circle cx="34" cy="28" r="5" fill="#FF5F56" fill-opacity="0.75"/>
+  <circle cx="52" cy="28" r="5" fill="#FFBD2E" fill-opacity="0.75"/>
+  <circle cx="70" cy="28" r="5" fill="#27C93F" fill-opacity="0.75"/>
+
+  <!-- Left Brand Mark + Typography -->
+  <g transform="translate(88, 108)">
+    <!-- App Icon -->
+    <rect width="88" height="88" rx="22" fill="url(#iconGrad)"/>
+    <rect x="1" y="1" width="86" height="86" rx="21" stroke="rgba(255,255,255,0.28)" stroke-width="1.5"/>
+    <!-- Play / Cursor glyph inside icon -->
+    <path d="M31 24L64 43.5L46.5 48.2L40.5 64.5L31 24Z" fill="#FFFFFF" stroke="#1E1B4B" stroke-width="2" stroke-linejoin="round"/>
+    <circle cx="62" cy="26" r="5" fill="#34D399"/>
+
+    <!-- Title -->
+    <text x="114" y="42" fill="#FAFAFA" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Inter', sans-serif" font-size="46" font-weight="700" letter-spacing="-1.4">CuePilot</text>
+    <!-- Subtitle -->
+    <text x="116" y="72" fill="#A1A1AA" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', sans-serif" font-size="18" font-weight="500" letter-spacing="-0.2">AI-Directed Demo Studio — Hands-Free Walkthroughs &amp; 60fps Auto-Zoom</text>
+
+    <!-- Feature Pills -->
+    <g transform="translate(116, 94)">
+      <rect x="0" y="0" width="142" height="28" rx="14" fill="rgba(99,102,241,0.14)" stroke="rgba(129,140,248,0.35)"/>
+      <text x="71" y="18" text-anchor="middle" fill="#C7D2FE" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="600">Gemini Decisions</text>
+
+      <rect x="152" y="0" width="136" height="28" rx="14" fill="rgba(16,185,129,0.12)" stroke="rgba(52,211,153,0.32)"/>
+      <text x="220" y="18" text-anchor="middle" fill="#A7F3D0" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="600">Playwright CDP</text>
+
+      <rect x="298" y="0" width="128" height="28" rx="14" fill="rgba(255,255,255,0.06)" stroke="rgba(255,255,255,0.14)"/>
+      <text x="362" y="18" text-anchor="middle" fill="#E4E4E7" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="600">1080p 60fps MP4</text>
+    </g>
+  </g>
+
+  <!-- Right decorative Bezier cursor + zoom target motif -->
+  <g>
+    <!-- Zoom frame reticle -->
+    <rect x="972" y="72" width="148" height="84" rx="14" fill="rgba(99,102,241,0.08)" stroke="rgba(129,140,248,0.45)" stroke-width="1.5"/>
+    <rect x="992" y="100" width="108" height="28" rx="8" fill="#6366F1"/>
+    <text x="1046" y="118" text-anchor="middle" fill="#FFFFFF" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="600">Upgrade Plan</text>
+    <text x="1046" y="90" text-anchor="middle" fill="#A5B4FC" font-family="ui-monospace, SFMono-Regular, monospace" font-size="10">1.8x SPRING ZOOM</text>
+
+    <!-- Smooth cubic Bezier path -->
+    <path d="M 790 236 C 855 245, 920 148, 1028 118" stroke="url(#bezierStroke)" stroke-width="2.5" stroke-dasharray="6 6" stroke-linecap="round"/>
+
+    <!-- Click ripple -->
+    <circle cx="1028" cy="118" r="18" stroke="#34D399" stroke-opacity="0.45" stroke-width="1.5"/>
+    <circle cx="1028" cy="118" r="10" fill="#34D399" fill-opacity="0.2" stroke="#34D399" stroke-width="1.5"/>
+
+    <!-- Vector cursor -->
+    <g transform="translate(1024, 114)">
+      <path d="M2 1L18 11.2L10.5 12.8L7.2 21L2 1Z" fill="#FFFFFF" stroke="#09090B" stroke-width="1.6" stroke-linejoin="round"/>
+    </g>
+
+    <!-- Teleprompter cue pill -->
+    <rect x="756" y="218" width="214" height="32" rx="10" fill="rgba(24,24,27,0.9)" stroke="rgba(255,255,255,0.12)"/>
+    <circle cx="774" cy="234" r="4" fill="#34D399"/>
+    <text x="786" y="238" fill="#E4E4E7" font-family="ui-monospace, SFMono-Regular, monospace" font-size="11">[click Upgrade, zoom 1.8x]</text>
+  </g>
+</svg>
