@@ -4,6 +4,9 @@
   "private": true,
   "description": "CuePilot — Voice-and-Gaze-Guided Autonomous Demo Studio",
   "main": "dist-electron/main.js",
+  "engines": {
+    "node": ">=24.0.0"
+  },
   "scripts": {
     "dev": "vite",
     "build": "npm run typecheck && vite build",

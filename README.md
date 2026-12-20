@@ -84,7 +84,7 @@ flowchart LR
 ## ⚡ Quick Start
 
 ### Prerequisites
-- **Node.js** `20+`
+- **Node.js** `24+`
 - **macOS** (native unified titlebar + traffic-light inset) or **Windows/Linux**
 - *(Optional)* A **Gemini API Key** for live Computer Use & Decisions API calls — CuePilot automatically runs in **Simulation Mode** if no key is configured.
 
