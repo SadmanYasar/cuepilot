@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
@@ -10,7 +11,7 @@ const ffmpegStatic = require('ffmpeg-static');
 const PROJECT_DIR = path.resolve(import.meta.dirname, '..', '..');
 const ARTIFACT_DIR =
   process.env.VERIFIER_ARTIFACT_DIR ||
-  '/Users/Sadman/.gemini/antigravity/brain/9605a135-9445-496b-9d73-7bbc78ead4cb';
+  path.join(os.tmpdir(), 'cuepilot-e2e-artifacts');
 
 fs.mkdirSync(ARTIFACT_DIR, { recursive: true });
 
