@@ -1,0 +1,85 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  quality-and-tests:
+    name: Build & Test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck (renderer & Electron main)
+        run: npm run typecheck
+
+      - name: Run Vitest unit & UX layout audit suites
+        run: npm test
+
+      - name: Build production bundles
+        run: npm run build
+
+      - name: Validate E2E script syntax
+        run: node --check tests/e2e/verify-milestones.mjs
+
+      - name: Upload build artifact (main branch)
+        if: github.ref == 'refs/heads/main' && matrix.os == 'macos-latest'
+        uses: actions/upload-artifact@v4
+        with:
+          name: cuepilot-dist-macos
+          path: |
+            dist/
+            dist-electron/
+          retention-days: 7
+
+  security-hygiene:
+    name: Security & Secret Hygiene
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Ensure no .env secrets are tracked in git
+        run: |
+          if git ls-files --error-unmatch .env >/dev/null 2>&1; then
+            echo "::error::.env file must never be committed to git!"
+            exit 1
+          fi
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Audit production dependencies (high/critical)
+        run: npm audit --omit=dev --audit-level=high
+        continue-on-error: true

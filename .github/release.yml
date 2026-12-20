@@ -1,0 +1,34 @@
+changelog:
+  exclude:
+    labels:
+      - ignore-for-release
+    authors:
+      - dependabot
+  categories:
+    - title: "🚀 Features"
+      labels:
+        - feat
+        - feature
+        - enhancement
+    - title: "🎨 UI & UX"
+      labels:
+        - ui
+        - ux
+        - design
+    - title: "🐛 Bug Fixes"
+      labels:
+        - bug
+        - fix
+    - title: "⚙️ DevOps & CI/CD"
+      labels:
+        - ci
+        - devops
+        - build
+        - dependencies
+    - title: "📚 Documentation"
+      labels:
+        - docs
+        - documentation
+    - title: "🔧 Other Changes"
+      labels:
+        - "*"

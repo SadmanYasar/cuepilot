@@ -1,0 +1,59 @@
+appId: com.cuepilot.studio
+productName: CuePilot
+copyright: Copyright © 2026 CuePilot
+
+directories:
+  output: release
+  buildResources: docs
+
+files:
+  - dist/**/*
+  - dist-electron/**/*
+  - public/demo-saas/**/*
+  - public/mediapipe/wasm/**/*
+  - package.json
+  - "!**/*.map"
+  - "!**/tests/**"
+  - "!**/*.tsbuildinfo"
+
+# Unpack native binaries so ffmpeg-static and playwright-core execute cleanly outside app.asar
+asar: true
+asarUnpack:
+  - "**/node_modules/ffmpeg-static/**/*"
+  - "**/node_modules/playwright-core/**/*"
+
+mac:
+  category: public.app-category.video
+  hardenedRuntime: true
+  gatekeeperAssess: false
+  target:
+    - target: dmg
+      arch:
+        - arm64
+        - x64
+    - target: zip
+      arch:
+        - arm64
+        - x64
+
+dmg:
+  artifactName: "${productName}-${version}-${arch}.${ext}"
+
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  artifactName: "${productName}-Setup-${version}-${arch}.${ext}"
+
+linux:
+  category: AudioVideo
+  target:
+    - target: AppImage
+      arch:
+        - x64
+  artifactName: "${productName}-${version}-${arch}.${ext}"

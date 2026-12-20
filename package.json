@@ -9,7 +9,8 @@
     "build": "npm run typecheck && vite build",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.node.json",
     "test": "vitest run",
-    "e2e": "node tests/e2e/run.mjs",
+    "e2e": "node tests/e2e/verify-milestones.mjs",
+    "release:package": "npm run build && npx --yes electron-builder@25.1.8 --publish never",
     "fetch-mediapipe": "node scripts/fetch-mediapipe.mjs"
   },
   "dependencies": {
