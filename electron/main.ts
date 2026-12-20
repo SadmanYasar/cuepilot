@@ -1,0 +1,550 @@
+import path from 'node:path';
+import fs from 'node:fs';
+import http from 'node:http';
+import net from 'node:net';
+import dotenv from 'dotenv';
+import { app, BrowserWindow, ipcMain, Menu, screen, type MenuItemConstructorOptions } from 'electron';
+import { CDPController } from './cdp-controller';
+import { FFmpegExporter } from './ffmpeg-exporter';
+import { compileScriptCues } from '../src/core/prep-engine';
+import { executeChoreographedAction } from '../src/core/motion-engine';
+import { DecisionsConductor } from '../src/core/decisions-client';
+import type {
+  BoundingBox,
+  CompiledAction,
+  CursorFrame,
+  GazeCandidate,
+  OperatingMode,
+  ScriptCue,
+  StudioSettings,
+  TeleprompterCommand,
+  TeleprompterSyncState,
+} from '../src/types/schema';
+
+dotenv.config({ path: path.join(process.cwd(), '.env') });
+
+const INITIAL_CDP_PORT = Number(process.env.CDP_PORT) || 9222;
+let activeCdpPort = INITIAL_CDP_PORT;
+
+function isPortFree(port: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const server = net.createServer();
+    server.once('error', () => resolve(false));
+    server.once('listening', () => {
+      server.close(() => resolve(true));
+    });
+    server.listen(port, '127.0.0.1');
+  });
+}
+
+async function findFreePort(startPort: number, attempts = 25): Promise<number> {
+  for (let i = 0; i < attempts; i++) {
+    const candidate = startPort + i;
+    if (await isPortFree(candidate)) return candidate;
+  }
+  return startPort;
+}
+
+const MIME_TYPES: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.mjs': 'application/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.wasm': 'application/wasm',
+  '.task': 'application/octet-stream',
+  '.ico': 'image/x-icon',
+};
+
+let staticServer: http.Server | null = null;
+let staticServerPort = 0;
+
+function getStaticRoot(): string {
+  const candidates = [
+    path.join(app.getAppPath(), 'public'),
+    path.join(app.getAppPath(), 'dist'),
+    path.join(process.cwd(), 'public'),
+    path.join(process.cwd(), 'dist'),
+  ];
+  for (const dir of candidates) {
+    if (fs.existsSync(path.join(dir, 'demo-saas', 'index.html'))) {
+      return dir;
+    }
+  }
+  return path.join(process.cwd(), 'public');
+}
+
+function startStaticServer(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const root = getStaticRoot();
+    const server = http.createServer((req, res) => {
+      try {
+        const reqUrl = new URL(req.url || '/', 'http://127.0.0.1');
+        let relPath = decodeURIComponent(reqUrl.pathname);
+        if (relPath === '/') relPath = '/demo-saas/index.html';
+        const resolved = path.resolve(root, `.${relPath}`);
+        if (!resolved.startsWith(path.resolve(root))) {
+          res.writeHead(403);
+          res.end('Forbidden');
+          return;
+        }
+        let target = resolved;
+        if (fs.existsSync(target) && fs.statSync(target).isDirectory()) {
+          target = path.join(target, 'index.html');
+        }
+        if (!fs.existsSync(target)) {
+          res.writeHead(404);
+          res.end('Not found');
+          return;
+        }
+        const ext = path.extname(target).toLowerCase();
+        res.writeHead(200, {
+          'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
+          'Cache-Control': 'no-store',
+        });
+        fs.createReadStream(target).pipe(res);
+      } catch (err) {
+        res.writeHead(500);
+        res.end(String(err));
+      }
+    });
+    server.on('error', reject);
+    server.listen(0, '127.0.0.1', () => {
+      const addr = server.address();
+      if (addr && typeof addr === 'object') {
+        staticServer = server;
+        staticServerPort = addr.port;
+        resolve(addr.port);
+      } else {
+        reject(new Error('Failed to bind static server'));
+      }
+    });
+  });
+}
+
+function getDefaultDemoUrl(): string {
+  if (staticServerPort > 0) {
+    return `http://127.0.0.1:${staticServerPort}/demo-saas/index.html`;
+  }
+  return `file://${path.join(getStaticRoot(), 'demo-saas', 'index.html')}`;
+}
+
+let settings: StudioSettings = {
+  geminiApiKey: process.env.GEMINI_API_KEY || '',
+  computerUseModel: process.env.GEMINI_COMPUTER_USE_MODEL || 'gemini-2.5-computer-use-preview',
+  decisionsModel: process.env.GEMINI_DECISIONS_MODEL || 'gemini-decision-2',
+  cdpPort: INITIAL_CDP_PORT,
+  confidenceThreshold: Number(process.env.DECISIONS_CONFIDENCE_THRESHOLD) || 0.9,
+  simulationMode: !process.env.GEMINI_API_KEY,
+  autoResetAfterPrep: true,
+  showGazeHud: true,
+  experimentalGazeMode: process.env.CUEPILOT_EXPERIMENTAL_GAZE === '1',
+};
+
+let mainWindow: BrowserWindow | null = null;
+let teleprompterWindow: BrowserWindow | null = null;
+let cdpController: CDPController | null = null;
+const ffmpegExporter = new FFmpegExporter();
+const conductor = new DecisionsConductor(1500);
+
+let lastCursor = { x: 640, y: 360 };
+
+function sendToMain(channel: string, payload: unknown): void {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send(channel, payload);
+  }
+}
+
+function emitCursorFrame(frame: CursorFrame): void {
+  sendToMain('cuepilot:cursor-frame', frame);
+}
+
+function getRendererUrl(hash = ''): string {
+  const devUrl = process.env.VITE_DEV_SERVER_URL;
+  if (devUrl) {
+    return hash ? `${devUrl}#${hash}` : devUrl;
+  }
+  const indexPath = path.join(__dirname, '..', 'dist', 'index.html');
+  return hash ? `file://${indexPath}#${hash}` : `file://${indexPath}`;
+}
+
+function createMainWindow(): BrowserWindow {
+  const win = new BrowserWindow({
+    width: 1480,
+    height: 940,
+    minWidth: 1120,
+    minHeight: 700,
+    backgroundColor: '#121215',
+    title: 'CuePilot Studio',
+    titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
+    ...(process.platform === 'darwin' ? { trafficLightPosition: { x: 18, y: 15 } } : {}),
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      webviewTag: true,
+      sandbox: false,
+    },
+  });
+
+  const url = getRendererUrl();
+  if (url.startsWith('http://') || url.startsWith('https://')) {
+    void win.loadURL(url);
+  } else {
+    void win.loadFile(path.join(__dirname, '..', 'dist', 'index.html'));
+  }
+
+  win.on('closed', () => {
+    mainWindow = null;
+    if (teleprompterWindow && !teleprompterWindow.isDestroyed()) {
+      teleprompterWindow.close();
+      teleprompterWindow = null;
+    }
+  });
+
+  return win;
+}
+
+function createTeleprompterWindow(): BrowserWindow {
+  const display = screen.getPrimaryDisplay();
+  const width = 560;
+  const height = 220;
+  const x = Math.round(display.workArea.x + (display.workArea.width - width) / 2);
+  const y = Math.round(display.workArea.y + 18);
+
+  const win = new BrowserWindow({
+    width,
+    height,
+    x,
+    y,
+    frame: false,
+    transparent: true,
+    backgroundColor: '#00000000',
+    alwaysOnTop: true,
+    resizable: true,
+    skipTaskbar: true,
+    hasShadow: true,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: false,
+    },
+  });
+
+  if (process.platform === 'darwin' || process.platform === 'win32') {
+    win.setContentProtection(true);
+  }
+  win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+
+  const devUrl = process.env.VITE_DEV_SERVER_URL;
+  if (devUrl) {
+    void win.loadURL(`${devUrl}#teleprompter`);
+  } else {
+    void win.loadFile(path.join(__dirname, '..', 'dist', 'index.html'), {
+      hash: 'teleprompter',
+    });
+  }
+
+  win.on('closed', () => {
+    teleprompterWindow = null;
+  });
+
+  return win;
+}
+
+function registerIpcHandlers(): void {
+  ipcMain.handle('cuepilot:get-default-demo-url', async () => getDefaultDemoUrl());
+
+  ipcMain.handle('cuepilot:attach-webview', async (_e, webContentsId: number) => {
+    if (!cdpController) {
+      cdpController = new CDPController(activeCdpPort);
+    }
+    return cdpController.attachWebview(webContentsId, getDefaultDemoUrl());
+  });
+
+  ipcMain.handle('cuepilot:navigate', async (_e, url: string) => {
+    if (!cdpController) {
+      throw new Error('CDP controller not initialized');
+    }
+    return cdpController.navigate(url);
+  });
+
+  ipcMain.handle(
+    'cuepilot:get-elements-in-radius',
+    async (_e, x: number, y: number, radiusPx: number) => {
+      if (!cdpController) return [];
+      try {
+        return await cdpController.getElementsInRadius(x, y, radiusPx);
+      } catch {
+        return [];
+      }
+    }
+  );
+
+  ipcMain.handle('cuepilot:pick-element', async () => {
+    if (!cdpController) return null;
+    return cdpController.pickElement();
+  });
+
+  ipcMain.handle(
+    'cuepilot:test-glide-click',
+    async (
+      _e,
+      selectorOrCoords?: { selector?: string; x?: number; y?: number; zoomLevel?: number }
+    ) => {
+      const zoomLevel = selectorOrCoords?.zoomLevel ?? 1.45;
+      let target: BoundingBox = {
+        x: selectorOrCoords?.x ?? 620,
+        y: selectorOrCoords?.y ?? 320,
+        width: 120,
+        height: 44,
+      };
+
+      if (selectorOrCoords?.selector && cdpController) {
+        try {
+          const box = await cdpController.resolveSelectorBox(selectorOrCoords.selector);
+          if (box) target = box;
+        } catch {
+          // Use coordinate fallback
+        }
+      }
+
+      const cx = Math.round(target.x + target.width / 2);
+      const cy = Math.round(target.y + target.height / 2);
+
+      const action: CompiledAction = {
+        cueId: 'test_glide',
+        actionType: 'click',
+        selector: selectorOrCoords?.selector || '',
+        fallbackCoords: { x: cx, y: cy },
+        boundingBox: target,
+        zoomLevel,
+        verified: true,
+      };
+
+      let page = null;
+      try {
+        page = await cdpController?.getPage();
+      } catch {
+        page = null;
+      }
+
+      const result = await executeChoreographedAction(
+        page,
+        action,
+        { cursorX: lastCursor.x, cursorY: lastCursor.y },
+        emitCursorFrame
+      );
+      lastCursor = { x: result.cursorX, y: result.cursorY };
+
+      return { ok: true, target };
+    }
+  );
+
+  ipcMain.handle('cuepilot:map-actions', async (_e, cues: ScriptCue[]) => {
+    if (!cdpController) {
+      throw new Error('CDP controller not initialized');
+    }
+    const page = await cdpController.getPage();
+    return compileScriptCues(page, cues, settings, (data) => {
+      sendToMain('cuepilot:prep-progress', data);
+    });
+  });
+
+  ipcMain.handle('cuepilot:execute-action', async (_e, action: CompiledAction) => {
+    let page = null;
+    try {
+      page = await cdpController?.getPage();
+    } catch {
+      page = null;
+    }
+
+    const result = await executeChoreographedAction(
+      page,
+      action,
+      { cursorX: lastCursor.x, cursorY: lastCursor.y },
+      emitCursorFrame
+    );
+    lastCursor = { x: result.cursorX, y: result.cursorY };
+
+    return { ok: true, events: result.events };
+  });
+
+  ipcMain.handle(
+    'cuepilot:evaluate-audio-chunk',
+    async (
+      _e,
+      payload: {
+        mode: OperatingMode;
+        wavBase64?: string;
+        simulatedUtterance?: string;
+        upcomingCues?: ScriptCue[];
+        compiledActions?: CompiledAction[];
+        gazeCandidates?: GazeCandidate[];
+      }
+    ) => {
+      let frameJpegBase64: string | undefined;
+      if (cdpController?.getAttachedWebContents() && !settings.simulationMode) {
+        try {
+          frameJpegBase64 = await cdpController.captureViewportFrameJpeg(70, 640, 360);
+        } catch {
+          frameJpegBase64 = undefined;
+        }
+      }
+
+      return conductor.evaluate(
+        {
+          mode: payload.mode,
+          wavBase64: payload.wavBase64,
+          frameJpegBase64,
+          simulatedUtterance: payload.simulatedUtterance,
+          upcomingCues: payload.upcomingCues,
+          compiledActions: payload.compiledActions,
+          gazeCandidates: payload.gazeCandidates,
+        },
+        settings
+      );
+    }
+  );
+
+  ipcMain.handle('cuepilot:reset-conductor-cooldowns', async () => {
+    conductor.resetCooldowns();
+  });
+
+  ipcMain.handle('cuepilot:get-capture-source-id', async (e, webContentsId: number) => {
+    if (!cdpController) {
+      cdpController = new CDPController(activeCdpPort);
+    }
+    return cdpController.getCaptureSourceId(webContentsId, e.sender);
+  });
+
+  ipcMain.handle('cuepilot:capture-viewport-frame-jpeg', async (_e, quality = 82) => {
+    if (!cdpController) {
+      throw new Error('No target webview is attached');
+    }
+    return cdpController.captureViewportFrameJpeg(quality, 1920, 1080);
+  });
+
+  ipcMain.handle(
+    'cuepilot:start-mp4-export-session',
+    async (
+      _e,
+      opts: {
+        fps: number;
+        width: number;
+        height: number;
+        audioWebmBase64?: string;
+        outputPath?: string;
+      }
+    ) => ffmpegExporter.startSession(opts)
+  );
+
+  ipcMain.handle(
+    'cuepilot:write-export-frame',
+    async (_e, payload: { sessionId: string; jpegOrRawBuffer: Uint8Array }) => {
+      await ffmpegExporter.writeFrame(payload.sessionId, payload.jpegOrRawBuffer);
+    }
+  );
+
+  ipcMain.handle('cuepilot:finish-mp4-export-session', async (_e, sessionId: string) =>
+    ffmpegExporter.finishSession(sessionId)
+  );
+
+  ipcMain.handle(
+    'cuepilot:save-recording-webm',
+    async (_e, payload: { videoBase64: string; audioBase64?: string }) =>
+      ffmpegExporter.saveRecordingWebm(payload)
+  );
+
+  ipcMain.handle('cuepilot:get-settings', async () => ({ ...settings }));
+
+  ipcMain.handle('cuepilot:update-settings', async (_e, patch: Partial<StudioSettings>) => {
+    settings = { ...settings, ...patch };
+    return { ...settings };
+  });
+
+  ipcMain.handle('cuepilot:toggle-detached-teleprompter', async (_e, open: boolean) => {
+    if (open) {
+      if (!teleprompterWindow || teleprompterWindow.isDestroyed()) {
+        teleprompterWindow = createTeleprompterWindow();
+      } else {
+        teleprompterWindow.show();
+        teleprompterWindow.focus();
+      }
+      return { open: true };
+    } else {
+      if (teleprompterWindow && !teleprompterWindow.isDestroyed()) {
+        teleprompterWindow.close();
+        teleprompterWindow = null;
+      }
+      return { open: false };
+    }
+  });
+
+  ipcMain.on('cuepilot:sync-teleprompter-state', (_e, state: TeleprompterSyncState) => {
+    if (teleprompterWindow && !teleprompterWindow.isDestroyed()) {
+      teleprompterWindow.webContents.send('cuepilot:teleprompter-state', state);
+    }
+  });
+
+  ipcMain.on('cuepilot:teleprompter-command', (_e, cmd: TeleprompterCommand) => {
+    sendToMain('cuepilot:teleprompter-command', cmd);
+  });
+}
+
+async function bootstrap(): Promise<void> {
+  // Probe a free CDP port and call appendSwitch exactly once before app is ready.
+  const freePort = await findFreePort(INITIAL_CDP_PORT);
+  activeCdpPort = freePort;
+  settings.cdpPort = freePort;
+  if (!app.isReady()) {
+    app.commandLine.appendSwitch('remote-debugging-port', String(activeCdpPort));
+  }
+
+  await app.whenReady();
+
+  const menuTemplate: MenuItemConstructorOptions[] = [
+    ...(process.platform === 'darwin' ? [{ role: 'appMenu' as const }] : []),
+    { role: 'editMenu' as const },
+    { role: 'viewMenu' as const },
+    { role: 'windowMenu' as const },
+  ];
+  Menu.setApplicationMenu(Menu.buildFromTemplate(menuTemplate));
+
+  await startStaticServer().catch((err) => {
+    console.warn('[cuepilot] Static server failed to start:', err);
+  });
+
+  cdpController = new CDPController(activeCdpPort);
+  registerIpcHandlers();
+  mainWindow = createMainWindow();
+
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) {
+      mainWindow = createMainWindow();
+    }
+  });
+}
+
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin') {
+    app.quit();
+  }
+});
+
+app.on('before-quit', async () => {
+  ffmpegExporter.dispose();
+  if (cdpController) {
+    await cdpController.dispose();
+  }
+  if (staticServer) {
+    staticServer.close();
+  }
+});
+
+void bootstrap();

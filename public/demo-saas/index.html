@@ -1,0 +1,1416 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>PulseMetrics — Acme Cloud</title>
+    <style>
+      :root {
+        --bg: #07080d;
+        --surface: #0f111a;
+        --surface-2: #161926;
+        --border: rgba(148, 163, 184, 0.14);
+        --border-strong: rgba(99, 102, 241, 0.42);
+        --text: #f8fafc;
+        --muted: #94a3b8;
+        --accent: #6366f1;
+        --accent-2: #818cf8;
+        --green: #10b981;
+        --amber: #f59e0b;
+        --rose: #f43f5e;
+      }
+
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+
+      html,
+      body {
+        height: 100%;
+        font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', Roboto, sans-serif;
+        background: radial-gradient(circle at 18% 0%, rgba(99, 102, 241, 0.14), transparent 36%),
+          radial-gradient(circle at 86% 8%, rgba(16, 185, 129, 0.08), transparent 30%), var(--bg);
+        color: var(--text);
+        overflow-x: hidden;
+      }
+
+      .app {
+        display: grid;
+        grid-template-columns: 236px 1fr;
+        min-height: 100vh;
+      }
+
+      /* Sidebar */
+      .sidebar {
+        background: rgba(10, 12, 20, 0.92);
+        border-right: 1px solid var(--border);
+        padding: 20px 14px;
+        display: flex;
+        flex-direction: column;
+        gap: 20px;
+      }
+
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 4px 10px;
+      }
+
+      .brand-mark {
+        width: 30px;
+        height: 30px;
+        border-radius: 9px;
+        background: linear-gradient(135deg, #6366f1, #8b5cf6);
+        display: grid;
+        place-items: center;
+        font-weight: 800;
+        font-size: 14px;
+        color: white;
+        box-shadow: 0 6px 20px rgba(99, 102, 241, 0.35);
+      }
+
+      .brand-name {
+        font-size: 15px;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+      }
+
+      .brand-sub {
+        font-size: 11px;
+        color: var(--muted);
+      }
+
+      .nav-list {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+
+      .nav-btn {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        width: 100%;
+        padding: 10px 12px;
+        border-radius: 9px;
+        border: 1px solid transparent;
+        background: transparent;
+        color: var(--muted);
+        font-size: 13.5px;
+        font-weight: 500;
+        cursor: pointer;
+        transition: all 140ms ease;
+        text-align: left;
+      }
+
+      .nav-btn:hover {
+        color: var(--text);
+        background: rgba(255, 255, 255, 0.04);
+      }
+
+      .nav-btn.active {
+        color: #fff;
+        background: rgba(99, 102, 241, 0.16);
+        border-color: rgba(99, 102, 241, 0.38);
+      }
+
+      .nav-dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 999px;
+        background: currentColor;
+        opacity: 0.7;
+      }
+
+      .sidebar-footer {
+        margin-top: auto;
+        padding: 14px;
+        border-radius: 12px;
+        background: linear-gradient(180deg, rgba(99, 102, 241, 0.12), rgba(99, 102, 241, 0.04));
+        border: 1px solid rgba(99, 102, 241, 0.28);
+      }
+
+      .sidebar-footer h4 {
+        font-size: 12.5px;
+        font-weight: 600;
+        margin-bottom: 4px;
+      }
+
+      .sidebar-footer p {
+        font-size: 11.5px;
+        color: var(--muted);
+        line-height: 1.45;
+        margin-bottom: 10px;
+      }
+
+      /* Main */
+      .main {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+      }
+
+      .topbar {
+        height: 62px;
+        border-bottom: 1px solid var(--border);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0 26px;
+        background: rgba(9, 11, 18, 0.78);
+        backdrop-filter: blur(14px);
+        position: sticky;
+        top: 0;
+        z-index: 20;
+      }
+
+      .top-tabs {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        background: rgba(255, 255, 255, 0.03);
+        padding: 4px;
+        border-radius: 10px;
+        border: 1px solid var(--border);
+      }
+
+      .top-tab {
+        border: none;
+        background: transparent;
+        color: var(--muted);
+        font-size: 13px;
+        font-weight: 500;
+        padding: 6px 14px;
+        border-radius: 7px;
+        cursor: pointer;
+        transition: all 140ms ease;
+      }
+
+      .top-tab:hover {
+        color: var(--text);
+      }
+
+      .top-tab.active {
+        background: var(--surface-2);
+        color: var(--text);
+        box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+      }
+
+      .top-actions {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .btn {
+        border: 1px solid var(--border);
+        background: var(--surface-2);
+        color: var(--text);
+        font-size: 13px;
+        font-weight: 600;
+        padding: 8px 14px;
+        border-radius: 9px;
+        cursor: pointer;
+        transition: all 140ms ease;
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+      }
+
+      .btn:hover {
+        border-color: rgba(148, 163, 184, 0.35);
+        transform: translateY(-1px);
+      }
+
+      .btn-primary {
+        background: linear-gradient(135deg, #6366f1, #7c3aed);
+        border-color: rgba(129, 140, 248, 0.5);
+        box-shadow: 0 4px 16px rgba(99, 102, 241, 0.35);
+      }
+
+      .btn-primary:hover {
+        filter: brightness(1.08);
+      }
+
+      .content {
+        padding: 24px 28px 60px;
+        max-width: 1380px;
+        width: 100%;
+        margin: 0 auto;
+        display: flex;
+        flex-direction: column;
+        gap: 20px;
+      }
+
+      .page-header {
+        display: flex;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 16px;
+        flex-wrap: wrap;
+      }
+
+      .page-header h1 {
+        font-size: 24px;
+        font-weight: 700;
+        letter-spacing: -0.025em;
+      }
+
+      .page-header p {
+        font-size: 13.5px;
+        color: var(--muted);
+        margin-top: 4px;
+      }
+
+      .pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 4px 10px;
+        border-radius: 999px;
+        font-size: 11.5px;
+        font-weight: 600;
+        background: rgba(16, 185, 129, 0.14);
+        color: #34d399;
+        border: 1px solid rgba(16, 185, 129, 0.25);
+      }
+
+      .pill.indigo {
+        background: rgba(99, 102, 241, 0.15);
+        color: #a5b4fc;
+        border-color: rgba(99, 102, 241, 0.35);
+      }
+
+      .kpi-grid {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 14px;
+      }
+
+      .card {
+        background: linear-gradient(180deg, rgba(18, 21, 33, 0.96), rgba(13, 15, 24, 0.96));
+        border: 1px solid var(--border);
+        border-radius: 14px;
+        padding: 18px 20px;
+        transition: border-color 150ms ease, transform 150ms ease;
+      }
+
+      .card:hover {
+        border-color: rgba(148, 163, 184, 0.26);
+      }
+
+      .kpi-label {
+        font-size: 12px;
+        color: var(--muted);
+        font-weight: 500;
+        margin-bottom: 10px;
+      }
+
+      .kpi-value {
+        font-size: 26px;
+        font-weight: 700;
+        letter-spacing: -0.03em;
+        margin-bottom: 8px;
+      }
+
+      .kpi-delta {
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--green);
+      }
+
+      .kpi-delta.warn {
+        color: var(--amber);
+      }
+
+      .grid-2 {
+        display: grid;
+        grid-template-columns: 1.65fr 1fr;
+        gap: 16px;
+      }
+
+      .card-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 14px;
+        gap: 10px;
+      }
+
+      .card-title {
+        font-size: 15px;
+        font-weight: 600;
+        letter-spacing: -0.01em;
+      }
+
+      .card-sub {
+        font-size: 12px;
+        color: var(--muted);
+        margin-top: 2px;
+      }
+
+      .seg {
+        display: inline-flex;
+        gap: 3px;
+        background: rgba(255, 255, 255, 0.04);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 3px;
+      }
+
+      .seg button {
+        border: none;
+        background: transparent;
+        color: var(--muted);
+        font-size: 11.5px;
+        font-weight: 600;
+        padding: 4px 9px;
+        border-radius: 6px;
+        cursor: pointer;
+      }
+
+      .seg button.active {
+        background: rgba(99, 102, 241, 0.25);
+        color: #e0e7ff;
+      }
+
+      .chart-wrap {
+        width: 100%;
+        height: 240px;
+        position: relative;
+      }
+
+      .chart-tooltip {
+        position: absolute;
+        pointer-events: none;
+        background: #090b12;
+        border: 1px solid rgba(99, 102, 241, 0.55);
+        border-radius: 8px;
+        padding: 6px 10px;
+        font-size: 12px;
+        color: #fff;
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+        opacity: 0;
+        transition: opacity 120ms ease;
+        white-space: nowrap;
+      }
+
+      .plan-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 12px 0;
+        border-bottom: 1px solid var(--border);
+      }
+
+      .plan-row:last-child {
+        border-bottom: none;
+      }
+
+      .table-wrap {
+        overflow-x: auto;
+        max-height: 290px;
+        overflow-y: auto;
+      }
+
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 13px;
+      }
+
+      th {
+        text-align: left;
+        font-size: 11.5px;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: var(--muted);
+        font-weight: 600;
+        padding: 10px 12px;
+        border-bottom: 1px solid var(--border);
+        position: sticky;
+        top: 0;
+        background: #10131e;
+      }
+
+      td {
+        padding: 12px;
+        border-bottom: 1px solid rgba(148, 163, 184, 0.08);
+        color: #e2e8f0;
+      }
+
+      tr:hover td {
+        background: rgba(255, 255, 255, 0.025);
+      }
+
+      .status-dot {
+        display: inline-block;
+        width: 7px;
+        height: 7px;
+        border-radius: 999px;
+        margin-right: 6px;
+        background: var(--green);
+      }
+
+      .status-dot.amber {
+        background: var(--amber);
+      }
+
+      /* Switches */
+      .switch-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 14px 0;
+        border-bottom: 1px solid var(--border);
+      }
+
+      .switch-row:last-child {
+        border-bottom: none;
+      }
+
+      .switch {
+        width: 44px;
+        height: 24px;
+        border-radius: 999px;
+        border: 1px solid rgba(148, 163, 184, 0.28);
+        background: #1e2436;
+        position: relative;
+        cursor: pointer;
+        transition: all 160ms ease;
+      }
+
+      .switch::after {
+        content: '';
+        position: absolute;
+        top: 2px;
+        left: 2px;
+        width: 18px;
+        height: 18px;
+        border-radius: 999px;
+        background: #cbd5e1;
+        transition: transform 160ms ease, background 160ms ease;
+      }
+
+      .switch[aria-checked='true'] {
+        background: var(--accent);
+        border-color: var(--accent-2);
+      }
+
+      .switch[aria-checked='true']::after {
+        transform: translateX(20px);
+        background: #fff;
+      }
+
+      .input {
+        width: 100%;
+        padding: 9px 12px;
+        border-radius: 9px;
+        border: 1px solid var(--border);
+        background: #090b12;
+        color: var(--text);
+        font-size: 13.5px;
+        outline: none;
+      }
+
+      .input:focus {
+        border-color: var(--accent);
+        box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.2);
+      }
+
+      .view {
+        display: none;
+        flex-direction: column;
+        gap: 20px;
+      }
+
+      .view.active {
+        display: flex;
+      }
+
+      /* Modal */
+      .modal-backdrop {
+        position: fixed;
+        inset: 0;
+        background: rgba(3, 5, 10, 0.72);
+        backdrop-filter: blur(8px);
+        display: none;
+        align-items: center;
+        justify-content: center;
+        z-index: 100;
+        padding: 20px;
+      }
+
+      .modal-backdrop.open {
+        display: flex;
+      }
+
+      .modal {
+        width: 100%;
+        max-width: 460px;
+        background: #10131e;
+        border: 1px solid rgba(99, 102, 241, 0.4);
+        border-radius: 16px;
+        padding: 24px;
+        box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+      }
+
+      .modal h2 {
+        font-size: 19px;
+        font-weight: 700;
+        margin-bottom: 6px;
+      }
+
+      .modal p {
+        font-size: 13px;
+        color: var(--muted);
+        margin-bottom: 18px;
+      }
+
+      .price-box {
+        background: rgba(99, 102, 241, 0.08);
+        border: 1px solid rgba(99, 102, 241, 0.25);
+        border-radius: 11px;
+        padding: 14px 16px;
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        margin-bottom: 16px;
+      }
+
+      .price-box strong {
+        font-size: 28px;
+        font-weight: 800;
+      }
+
+      .promo-row {
+        display: flex;
+        gap: 8px;
+        margin-bottom: 8px;
+      }
+
+      .promo-msg {
+        font-size: 12px;
+        min-height: 18px;
+        margin-bottom: 14px;
+      }
+
+      .modal-actions {
+        display: flex;
+        justify-content: flex-end;
+        gap: 8px;
+      }
+
+      .toast {
+        position: fixed;
+        bottom: 20px;
+        right: 22px;
+        background: #141827;
+        border: 1px solid rgba(16, 185, 129, 0.45);
+        color: #ecfdf5;
+        padding: 10px 15px;
+        border-radius: 10px;
+        font-size: 13px;
+        box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
+        opacity: 0;
+        transform: translateY(10px);
+        transition: all 180ms ease;
+        pointer-events: none;
+        z-index: 120;
+      }
+
+      .toast.show {
+        opacity: 1;
+        transform: translateY(0);
+      }
+
+      @media (max-width: 980px) {
+        .app {
+          grid-template-columns: 1fr;
+        }
+        .sidebar {
+          display: none;
+        }
+        .kpi-grid {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        .grid-2 {
+          grid-template-columns: 1fr;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="app">
+      <aside class="sidebar">
+        <div class="brand">
+          <div class="brand-mark">A</div>
+          <div>
+            <div class="brand-name">Acme Cloud</div>
+            <div class="brand-sub">PulseMetrics v4.2</div>
+          </div>
+        </div>
+
+        <nav class="nav-list" aria-label="Primary navigation">
+          <button
+            class="nav-btn active"
+            data-nav="overview"
+            data-testid="sidebar-overview"
+            aria-label="Overview sidebar"
+          >
+            <span class="nav-dot"></span> Overview
+          </button>
+          <button
+            class="nav-btn"
+            data-nav="analytics"
+            data-testid="sidebar-analytics"
+            aria-label="Analytics sidebar"
+          >
+            <span class="nav-dot"></span> Analytics
+          </button>
+          <button
+            class="nav-btn"
+            data-nav="billing"
+            data-testid="sidebar-billing"
+            aria-label="Billing sidebar"
+          >
+            <span class="nav-dot"></span> Billing
+          </button>
+          <button
+            class="nav-btn"
+            data-nav="settings"
+            data-testid="sidebar-settings"
+            aria-label="Settings sidebar"
+          >
+            <span class="nav-dot"></span> Settings
+          </button>
+        </nav>
+
+        <div class="sidebar-footer">
+          <h4>Pro Growth Plan</h4>
+          <p>Unlock real-time anomaly alerts, unlimited seats, and 99.99% SLA.</p>
+          <button
+            class="btn btn-primary"
+            style="width: 100%; justify-content: center"
+            data-testid="sidebar-upgrade-btn"
+            aria-label="Upgrade Plan from sidebar"
+            onclick="openUpgradeModal()"
+          >
+            Upgrade Plan
+          </button>
+        </div>
+      </aside>
+
+      <div class="main">
+        <header class="topbar">
+          <div class="top-tabs" role="tablist" aria-label="Dashboard sections">
+            <button
+              class="top-tab active"
+              role="tab"
+              aria-selected="true"
+              data-nav="overview"
+              id="tab-overview"
+              data-testid="tab-overview"
+              aria-label="Overview"
+            >
+              Overview
+            </button>
+            <button
+              class="top-tab"
+              role="tab"
+              aria-selected="false"
+              data-nav="analytics"
+              id="tab-analytics"
+              data-testid="tab-analytics"
+              aria-label="Analytics"
+            >
+              Analytics
+            </button>
+            <button
+              class="top-tab"
+              role="tab"
+              aria-selected="false"
+              data-nav="billing"
+              id="tab-billing"
+              data-testid="tab-billing"
+              aria-label="Billing"
+            >
+              Billing
+            </button>
+            <button
+              class="top-tab"
+              role="tab"
+              aria-selected="false"
+              data-nav="settings"
+              id="tab-settings"
+              data-testid="tab-settings"
+              aria-label="Settings"
+            >
+              Settings
+            </button>
+          </div>
+
+          <div class="top-actions">
+            <span class="pill" data-testid="live-status-pill">● 99.98% Uptime</span>
+            <button
+              class="btn"
+              id="export-csv-btn"
+              data-testid="export-csv-btn"
+              aria-label="Export Report"
+              onclick="showToast('Exported Q4 revenue snapshot (CSV)')"
+            >
+              Export CSV
+            </button>
+            <button
+              class="btn btn-primary"
+              id="upgrade-plan-btn"
+              data-testid="upgrade-plan-btn"
+              aria-label="Upgrade Plan"
+              onclick="openUpgradeModal()"
+            >
+              Upgrade Plan
+            </button>
+          </div>
+        </header>
+
+        <main class="content">
+          <!-- OVERVIEW -->
+          <section class="view active" id="view-overview" data-testid="view-overview">
+            <div class="page-header">
+              <div>
+                <h1>Executive Overview</h1>
+                <p>Live revenue telemetry, customer expansion, and cluster health across Acme Cloud.</p>
+              </div>
+              <span class="pill indigo" id="active-plan-badge" data-testid="active-plan-badge">
+                Current: Growth ($149/mo)
+              </span>
+            </div>
+
+            <div class="kpi-grid">
+              <div class="card" id="kpi-mrr" data-testid="kpi-mrr">
+                <div class="kpi-label">Monthly Recurring Revenue</div>
+                <div class="kpi-value" id="mrr-value">$148,920</div>
+                <div class="kpi-delta">▲ +24.8% vs last month</div>
+              </div>
+              <div class="card" id="kpi-arr" data-testid="kpi-arr">
+                <div class="kpi-label">Annual Run Rate</div>
+                <div class="kpi-value">$1.79M</div>
+                <div class="kpi-delta">▲ +31.2% YoY</div>
+              </div>
+              <div class="card" id="kpi-nrr" data-testid="kpi-nrr">
+                <div class="kpi-label">Net Revenue Retention</div>
+                <div class="kpi-value">132.4%</div>
+                <div class="kpi-delta">▲ +4.1 pts</div>
+              </div>
+              <div class="card" id="kpi-churn" data-testid="kpi-churn">
+                <div class="kpi-label">Logo Churn</div>
+                <div class="kpi-value">0.84%</div>
+                <div class="kpi-delta warn">▼ -0.19 pts improved</div>
+              </div>
+            </div>
+
+            <div class="grid-2">
+              <div class="card" id="mrr-growth-card" data-testid="mrr-growth-card">
+                <div class="card-head">
+                  <div>
+                    <div class="card-title">MRR Growth</div>
+                    <div class="card-sub">Net expansion across Enterprise and Growth cohorts</div>
+                  </div>
+                  <div class="seg" role="group" aria-label="Timeframe">
+                    <button data-range="7d" data-testid="range-7d">7D</button>
+                    <button data-range="30d" data-testid="range-30d" class="active">30D</button>
+                    <button data-range="90d" data-testid="range-90d">90D</button>
+                    <button data-range="1y" data-testid="range-1y">1Y</button>
+                  </div>
+                </div>
+                <div class="chart-wrap">
+                  <svg
+                    id="mrr-chart"
+                    data-testid="mrr-chart"
+                    viewBox="0 0 640 230"
+                    width="100%"
+                    height="100%"
+                    role="img"
+                    aria-label="MRR Growth Chart"
+                  ></svg>
+                  <div class="chart-tooltip" id="chart-tooltip"></div>
+                </div>
+              </div>
+
+              <div class="card" data-testid="top-accounts-card">
+                <div class="card-head">
+                  <div>
+                    <div class="card-title">Expansion Leaders</div>
+                    <div class="card-sub">Highest net-new ARR this week</div>
+                  </div>
+                </div>
+                <div class="plan-row">
+                  <div>
+                    <div style="font-weight: 600; font-size: 13.5px">Northstar Labs</div>
+                    <div style="font-size: 12px; color: var(--muted)">Enterprise · 420 seats</div>
+                  </div>
+                  <div style="text-align: right">
+                    <div style="font-weight: 700; color: #34d399">+$12,400</div>
+                    <div style="font-size: 11px; color: var(--muted)">Annualized</div>
+                  </div>
+                </div>
+                <div class="plan-row">
+                  <div>
+                    <div style="font-weight: 600; font-size: 13.5px">Vanguard AI</div>
+                    <div style="font-size: 12px; color: var(--muted)">Scale · 190 seats</div>
+                  </div>
+                  <div style="text-align: right">
+                    <div style="font-weight: 700; color: #34d399">+$8,950</div>
+                    <div style="font-size: 11px; color: var(--muted)">Annualized</div>
+                  </div>
+                </div>
+                <div class="plan-row">
+                  <div>
+                    <div style="font-weight: 600; font-size: 13.5px">Helios Robotics</div>
+                    <div style="font-size: 12px; color: var(--muted)">Growth → Enterprise</div>
+                  </div>
+                  <div style="text-align: right">
+                    <div style="font-weight: 700; color: #34d399">+$6,200</div>
+                    <div style="font-size: 11px; color: var(--muted)">Annualized</div>
+                  </div>
+                </div>
+                <div class="plan-row">
+                  <div>
+                    <div style="font-weight: 600; font-size: 13.5px">Monolith Data</div>
+                    <div style="font-size: 12px; color: var(--muted)">Growth · Add-on pack</div>
+                  </div>
+                  <div style="text-align: right">
+                    <div style="font-weight: 700; color: #34d399">+$4,100</div>
+                    <div style="font-size: 11px; color: var(--muted)">Annualized</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="card" data-testid="activity-card">
+              <div class="card-head">
+                <div>
+                  <div class="card-title">Recent Activity</div>
+                  <div class="card-sub">Live audit stream of upgrades, seats, and API spikes</div>
+                </div>
+                <input
+                  id="activity-search"
+                  data-testid="activity-search"
+                  class="input"
+                  style="width: 240px"
+                  placeholder="Filter activity..."
+                  aria-label="Filter activity"
+                  oninput="filterActivity(this.value)"
+                />
+              </div>
+              <div class="table-wrap" data-testid="activity-table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Account</th>
+                      <th>Event</th>
+                      <th>Impact</th>
+                      <th>Status</th>
+                      <th>Time</th>
+                    </tr>
+                  </thead>
+                  <tbody id="activity-tbody"></tbody>
+                </table>
+              </div>
+            </div>
+          </section>
+
+          <!-- ANALYTICS -->
+          <section class="view" id="view-analytics" data-testid="view-analytics">
+            <div class="page-header">
+              <div>
+                <h1>Product Analytics</h1>
+                <p>Cohort retention curves, API throughput, and regional latency distribution.</p>
+              </div>
+              <button
+                class="btn"
+                data-testid="refresh-analytics-btn"
+                aria-label="Refresh Analytics"
+                onclick="showToast('Analytics telemetry synced')"
+              >
+                Refresh Telemetry
+              </button>
+            </div>
+
+            <div class="kpi-grid">
+              <div class="card">
+                <div class="kpi-label">Active Workspaces</div>
+                <div class="kpi-value">4,218</div>
+                <div class="kpi-delta">▲ +18.2%</div>
+              </div>
+              <div class="card">
+                <div class="kpi-label">P95 API Latency</div>
+                <div class="kpi-value">42ms</div>
+                <div class="kpi-delta">▼ -11ms</div>
+              </div>
+              <div class="card">
+                <div class="kpi-label">Events / Second</div>
+                <div class="kpi-value">18.4k</div>
+                <div class="kpi-delta">▲ Peak 29.1k</div>
+              </div>
+              <div class="card">
+                <div class="kpi-label">Trial → Paid Conv.</div>
+                <div class="kpi-value">14.6%</div>
+                <div class="kpi-delta">▲ +2.3 pts</div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <div>
+                  <div class="card-title">Revenue Breakdown by Segment</div>
+                  <div class="card-sub">Interactive quarterly comparison</div>
+                </div>
+              </div>
+              <svg viewBox="0 0 640 200" width="100%" height="200" aria-label="Segment Bars">
+                <rect x="30" y="34" width="120" height="132" rx="8" fill="#6366f1" />
+                <rect x="180" y="64" width="120" height="102" rx="8" fill="#818cf8" />
+                <rect x="330" y="92" width="120" height="74" rx="8" fill="#10b981" />
+                <rect x="480" y="114" width="120" height="52" rx="8" fill="#f59e0b" />
+                <text x="90" y="186" text-anchor="middle" fill="#94a3b8" font-size="12">Enterprise</text>
+                <text x="240" y="186" text-anchor="middle" fill="#94a3b8" font-size="12">Scale</text>
+                <text x="390" y="186" text-anchor="middle" fill="#94a3b8" font-size="12">Growth</text>
+                <text x="540" y="186" text-anchor="middle" fill="#94a3b8" font-size="12">Starter</text>
+              </svg>
+            </div>
+          </section>
+
+          <!-- BILLING -->
+          <section class="view" id="view-billing" data-testid="view-billing">
+            <div class="page-header">
+              <div>
+                <h1>Billing & Subscription</h1>
+                <p>Manage your plan tier, payment methods, invoices, and promotional credits.</p>
+              </div>
+              <button
+                class="btn btn-primary"
+                data-testid="billing-upgrade-btn"
+                aria-label="Upgrade Plan from billing"
+                onclick="openUpgradeModal()"
+              >
+                Upgrade Plan
+              </button>
+            </div>
+
+            <div class="grid-2">
+              <div class="card">
+                <div class="card-head">
+                  <div>
+                    <div class="card-title">Current Subscription</div>
+                    <div class="card-sub">Billed monthly · Next invoice Jan 1, 2027</div>
+                  </div>
+                  <span class="pill">Active</span>
+                </div>
+                <div style="font-size: 32px; font-weight: 800; margin-bottom: 6px" id="billing-price">
+                  $149 <span style="font-size: 14px; font-weight: 500; color: var(--muted)">/mo</span>
+                </div>
+                <p style="font-size: 13px; color: var(--muted); margin-bottom: 16px">
+                  Includes 50 team seats, 5M events/month, and priority email support.
+                </p>
+                <button
+                  class="btn btn-primary"
+                  data-testid="billing-apply-promo-open"
+                  onclick="openUpgradeModal()"
+                >
+                  Change Plan / Apply Promo Code
+                </button>
+              </div>
+
+              <div class="card">
+                <div class="card-title" style="margin-bottom: 12px">Recent Invoices</div>
+                <div class="plan-row">
+                  <span>INV-2026-12 · Dec 2026</span>
+                  <strong>$149.00 · Paid</strong>
+                </div>
+                <div class="plan-row">
+                  <span>INV-2026-11 · Nov 2026</span>
+                  <strong>$149.00 · Paid</strong>
+                </div>
+                <div class="plan-row">
+                  <span>INV-2026-10 · Oct 2026</span>
+                  <strong>$149.00 · Paid</strong>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- SETTINGS -->
+          <section class="view" id="view-settings" data-testid="view-settings">
+            <div class="page-header">
+              <div>
+                <h1>Workspace Settings</h1>
+                <p>Configure alerts, automation, security policies, and edge caching.</p>
+              </div>
+              <button
+                class="btn btn-primary"
+                data-testid="save-settings-btn"
+                aria-label="Save Settings"
+                onclick="showToast('Workspace settings saved')"
+              >
+                Save Changes
+              </button>
+            </div>
+
+            <div class="card">
+              <div class="switch-row">
+                <div>
+                  <div style="font-weight: 600; font-size: 14px">Email Revenue Alerts</div>
+                  <div style="font-size: 12.5px; color: var(--muted)">
+                    Receive instant digest notifications when MRR spikes or churn exceeds 1%.
+                  </div>
+                </div>
+                <button
+                  class="switch"
+                  role="switch"
+                  aria-checked="true"
+                  aria-label="Email Revenue Alerts"
+                  id="toggle-email-alerts"
+                  data-testid="toggle-email-alerts"
+                  onclick="toggleSwitch(this, 'Email Revenue Alerts')"
+                ></button>
+              </div>
+
+              <div class="switch-row">
+                <div>
+                  <div style="font-weight: 600; font-size: 14px">Auto-Scale Workers</div>
+                  <div style="font-size: 12.5px; color: var(--muted)">
+                    Automatically scale ingestion nodes during peak traffic bursts.
+                  </div>
+                </div>
+                <button
+                  class="switch"
+                  role="switch"
+                  aria-checked="false"
+                  aria-label="Auto-Scale Workers"
+                  id="toggle-autoscale"
+                  data-testid="toggle-autoscale"
+                  onclick="toggleSwitch(this, 'Auto-Scale Workers')"
+                ></button>
+              </div>
+
+              <div class="switch-row">
+                <div>
+                  <div style="font-weight: 600; font-size: 14px">Webhook HMAC Signing</div>
+                  <div style="font-size: 12.5px; color: var(--muted)">
+                    Sign all outbound billing webhooks with SHA-256 rotating secrets.
+                  </div>
+                </div>
+                <button
+                  class="switch"
+                  role="switch"
+                  aria-checked="true"
+                  aria-label="Webhook HMAC Signing"
+                  id="toggle-webhooks"
+                  data-testid="toggle-webhooks"
+                  onclick="toggleSwitch(this, 'Webhook HMAC Signing')"
+                ></button>
+              </div>
+
+              <div class="switch-row">
+                <div>
+                  <div style="font-weight: 600; font-size: 14px">Zero-Latency Edge Cache</div>
+                  <div style="font-size: 12.5px; color: var(--muted)">
+                    Replicate dashboard aggregates across 38 global PoPs.
+                  </div>
+                </div>
+                <button
+                  class="switch"
+                  role="switch"
+                  aria-checked="false"
+                  aria-label="Zero-Latency Edge Cache"
+                  id="toggle-edge-cache"
+                  data-testid="toggle-edge-cache"
+                  onclick="toggleSwitch(this, 'Zero-Latency Edge Cache')"
+                ></button>
+              </div>
+            </div>
+          </section>
+        </main>
+      </div>
+    </div>
+
+    <!-- Upgrade Modal -->
+    <div
+      class="modal-backdrop"
+      id="upgrade-modal"
+      data-testid="upgrade-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="upgrade-modal-title"
+    >
+      <div class="modal">
+        <h2 id="upgrade-modal-title">Upgrade to Enterprise Pro</h2>
+        <p>Unlimited analytics workspaces, dedicated CDP ingestion, and 99.99% uptime SLA.</p>
+
+        <div class="price-box">
+          <div>
+            <div style="font-size: 12px; color: var(--muted)">Total per month</div>
+            <strong id="modal-price">$299</strong>
+          </div>
+          <span class="pill indigo" id="discount-badge" style="display: none">Discount Applied</span>
+        </div>
+
+        <label
+          for="promo-code-input"
+          style="display: block; font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 6px"
+        >
+          Promo Code
+        </label>
+        <div class="promo-row">
+          <input
+            type="text"
+            id="promo-code-input"
+            data-testid="promo-code-input"
+            class="input"
+            placeholder="Try LAUNCH20 or CUEPILOT50"
+            aria-label="Promo Code"
+          />
+          <button
+            class="btn btn-primary"
+            id="apply-promo-btn"
+            data-testid="apply-promo-btn"
+            aria-label="Apply"
+            onclick="applyPromoCode()"
+          >
+            Apply
+          </button>
+        </div>
+        <div class="promo-msg" id="promo-msg" data-testid="promo-msg"></div>
+
+        <div class="modal-actions">
+          <button
+            class="btn"
+            id="close-modal-btn"
+            data-testid="close-modal-btn"
+            aria-label="Close"
+            onclick="closeUpgradeModal()"
+          >
+            Close
+          </button>
+          <button
+            class="btn btn-primary"
+            id="confirm-upgrade-btn"
+            data-testid="confirm-upgrade-btn"
+            aria-label="Confirm Upgrade"
+            onclick="confirmUpgrade()"
+          >
+            Confirm Upgrade
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div class="toast" id="toast" role="status"></div>
+
+    <script>
+      const RANGE_DATA = {
+        '7d': [139, 141, 140, 143, 145, 147, 149],
+        '30d': [118, 121, 124, 122, 128, 133, 137, 141, 144, 149],
+        '90d': [88, 94, 102, 109, 114, 122, 131, 139, 149],
+        '1y': [42, 51, 63, 74, 86, 98, 112, 126, 138, 149],
+      };
+
+      const ACTIVITIES = [
+        ['Northstar Labs', 'Upgraded to Enterprise Pro', '+$1,200/mo', 'ok', '2m ago'],
+        ['Vanguard AI', 'Added 25 team seats', '+$475/mo', 'ok', '14m ago'],
+        ['Helios Robotics', 'Applied promo LAUNCH20', '−20% invoice', 'ok', '38m ago'],
+        ['Monolith Data', 'API burst auto-scaled (us-east)', '18.4k req/s', 'warn', '1h ago'],
+        ['Orbital Systems', 'Webhook signing rotated', 'Security', 'ok', '2h ago'],
+        ['Vertex Compute', 'Annual contract renewed', '+$18,400/yr', 'ok', '4h ago'],
+        ['Kestrel Cloud', 'Exported Q4 cohort CSV', 'Audit', 'ok', '6h ago'],
+        ['Hyperion Bio', 'Trial converted to Scale', '+$299/mo', 'ok', '9h ago'],
+        ['Polaris Dev', 'Enabled Zero-Latency Cache', 'Infra', 'ok', '11h ago'],
+        ['Lumina Ops', 'Provisioned SSO SAML', 'Security', 'ok', '1d ago'],
+      ];
+
+      function switchView(view) {
+        document.querySelectorAll('.view').forEach((v) => {
+          v.classList.toggle('active', v.id === `view-${view}`);
+        });
+        document.querySelectorAll('[data-nav]').forEach((btn) => {
+          const active = btn.dataset.nav === view;
+          btn.classList.toggle('active', active);
+          if (btn.getAttribute('role') === 'tab') {
+            btn.setAttribute('aria-selected', String(active));
+          }
+        });
+      }
+
+      document.querySelectorAll('[data-nav]').forEach((btn) => {
+        btn.addEventListener('click', () => switchView(btn.dataset.nav));
+      });
+
+      function renderChart(range = '30d') {
+        const svg = document.getElementById('mrr-chart');
+        const tooltip = document.getElementById('chart-tooltip');
+        const pts = RANGE_DATA[range] || RANGE_DATA['30d'];
+        const w = 640;
+        const h = 230;
+        const padX = 36;
+        const padY = 26;
+        const min = Math.min(...pts) * 0.9;
+        const max = Math.max(...pts) * 1.06;
+
+        const coords = pts.map((val, i) => ({
+          val,
+          x: padX + (i / (pts.length - 1)) * (w - padX * 2),
+          y: h - padY - ((val - min) / (max - min || 1)) * (h - padY * 2),
+        }));
+
+        const line = coords.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x} ${p.y}`).join(' ');
+        const area = `${line} L ${coords[coords.length - 1].x} ${h - padY} L ${coords[0].x} ${h - padY} Z`;
+
+        const gridLines = [0, 0.25, 0.5, 0.75, 1]
+          .map((t) => {
+            const y = padY + t * (h - padY * 2);
+            const label = `$${Math.round(max - t * (max - min))}k`;
+            return `<line x1="${padX}" y1="${y}" x2="${w - padX}" y2="${y}" stroke="rgba(148,163,184,0.12)" stroke-dasharray="4 4"/>
+                    <text x="4" y="${y + 4}" fill="#64748b" font-size="10">${label}</text>`;
+          })
+          .join('');
+
+        const circles = coords
+          .map(
+            (p, idx) =>
+              `<circle cx="${p.x}" cy="${p.y}" r="4.5" fill="#818cf8" stroke="#0f111a" stroke-width="2"
+                data-idx="${idx}" data-val="${p.val}" style="cursor:pointer" />`
+          )
+          .join('');
+
+        svg.innerHTML = `
+          <defs>
+            <linearGradient id="areaGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#6366f1" stop-opacity="0.38" />
+              <stop offset="100%" stop-color="#6366f1" stop-opacity="0.0" />
+            </linearGradient>
+          </defs>
+          ${gridLines}
+          <path d="${area}" fill="url(#areaGrad)" />
+          <path d="${line}" fill="none" stroke="#818cf8" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+          ${circles}
+        `;
+
+        svg.querySelectorAll('circle').forEach((c) => {
+          c.addEventListener('mouseenter', () => {
+            const val = c.getAttribute('data-val');
+            const rect = svg.getBoundingClientRect();
+            const cx = (parseFloat(c.getAttribute('cx')) / w) * rect.width;
+            const cy = (parseFloat(c.getAttribute('cy')) / h) * rect.height;
+            tooltip.textContent = `MRR: $${val},000`;
+            tooltip.style.left = `${Math.max(8, Math.min(rect.width - 120, cx - 44))}px`;
+            tooltip.style.top = `${Math.max(4, cy - 38)}px`;
+            tooltip.style.opacity = '1';
+          });
+          c.addEventListener('mouseleave', () => {
+            tooltip.style.opacity = '0';
+          });
+        });
+      }
+
+      document.querySelectorAll('[data-range]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('[data-range]').forEach((b) => b.classList.remove('active'));
+          btn.classList.add('active');
+          renderChart(btn.dataset.range);
+        });
+      });
+
+      function filterActivity(query = '') {
+        const q = query.trim().toLowerCase();
+        const tbody = document.getElementById('activity-tbody');
+        const rows = ACTIVITIES.filter((r) => !q || r.join(' ').toLowerCase().includes(q));
+        tbody.innerHTML = rows
+          .map(
+            ([acct, evt, impact, status, time]) => `
+            <tr>
+              <td style="font-weight:600">${acct}</td>
+              <td>${evt}</td>
+              <td style="color:#a5b4fc;font-weight:500">${impact}</td>
+              <td><span class="status-dot ${status === 'warn' ? 'amber' : ''}"></span>${status === 'warn' ? 'Burst' : 'Verified'}</td>
+              <td style="color:var(--muted)">${time}</td>
+            </tr>`
+          )
+          .join('');
+      }
+
+      function toggleSwitch(el, label) {
+        const next = el.getAttribute('aria-checked') !== 'true';
+        el.setAttribute('aria-checked', String(next));
+        showToast(`${label} ${next ? 'enabled' : 'disabled'}`);
+      }
+
+      let currentModalPrice = 299;
+
+      function openUpgradeModal() {
+        document.getElementById('upgrade-modal').classList.add('open');
+        const input = document.getElementById('promo-code-input');
+        if (input) setTimeout(() => input.focus(), 60);
+      }
+
+      function closeUpgradeModal() {
+        document.getElementById('upgrade-modal').classList.remove('open');
+      }
+
+      function applyPromoCode() {
+        const input = document.getElementById('promo-code-input');
+        const msg = document.getElementById('promo-msg');
+        const badge = document.getElementById('discount-badge');
+        const priceEl = document.getElementById('modal-price');
+        const code = (input.value || '').trim().toUpperCase();
+
+        if (!code) {
+          msg.textContent = 'Enter a promo code first (e.g. LAUNCH20).';
+          msg.style.color = '#fbbf24';
+          return;
+        }
+
+        let discount = 0.15;
+        if (code === 'LAUNCH20') discount = 0.2;
+        if (code === 'CUEPILOT50' || code === 'DEMO50') discount = 0.5;
+
+        currentModalPrice = Math.round(299 * (1 - discount));
+        priceEl.textContent = `$${currentModalPrice}`;
+        badge.style.display = 'inline-flex';
+        badge.textContent = `${Math.round(discount * 100)}% Off`;
+        msg.textContent = `Applied ${code} — saving $${299 - currentModalPrice}/mo.`;
+        msg.style.color = '#34d399';
+        showToast(`Promo code ${code} applied!`);
+      }
+
+      function confirmUpgrade() {
+        document.getElementById('active-plan-badge').textContent = `Current: Enterprise Pro ($${currentModalPrice}/mo)`;
+        document.getElementById('billing-price').innerHTML = `$${currentModalPrice} <span style="font-size:14px;font-weight:500;color:var(--muted)">/mo</span>`;
+        closeUpgradeModal();
+        showToast(`Upgraded to Enterprise Pro ($${currentModalPrice}/mo)`);
+      }
+
+      let toastTimer = null;
+      function showToast(text) {
+        const el = document.getElementById('toast');
+        el.textContent = text;
+        el.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
+      }
+
+      document.getElementById('upgrade-modal').addEventListener('click', (e) => {
+        if (e.target.id === 'upgrade-modal') closeUpgradeModal();
+      });
+
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') closeUpgradeModal();
+      });
+
+      renderChart('30d');
+      filterActivity('');
+    </script>
+  </body>
+</html>

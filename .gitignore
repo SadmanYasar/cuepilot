@@ -1,0 +1,23 @@
+# Dependencies
+node_modules/
+
+# Build outputs
+dist/
+dist-electron/
+*.tsbuildinfo
+
+# Environment & secrets
+.env
+.env.local
+.env.*.local
+
+# Recorded media & downloaded ML models
+*.mp4
+*.webm
+public/mediapipe/face_landmarker.task
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

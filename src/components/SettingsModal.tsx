@@ -1,0 +1,239 @@
+import React, { useEffect, useState } from 'react';
+import { Eye, EyeOff, KeyRound, Save, SlidersHorizontal, X } from 'lucide-react';
+import { useStudioStore } from '../store/studio-store';
+import type { StudioSettings } from '../types/schema';
+
+export function SettingsModal() {
+  const open = useStudioStore((s) => s.settingsOpen);
+  const settings = useStudioStore((s) => s.settings);
+  const setOpen = useStudioStore((s) => s.setSettingsOpen);
+  const updateSettings = useStudioStore((s) => s.updateSettings);
+  const showToast = useStudioStore((s) => s.showToast);
+
+  const [draft, setDraft] = useState<StudioSettings>(settings);
+  const [showKey, setShowKey] = useState(false);
+
+  useEffect(() => {
+    if (open) {
+      setDraft(settings);
+    }
+  }, [open, settings]);
+
+  if (!open) return null;
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await updateSettings({
+      geminiApiKey: draft.geminiApiKey.trim(),
+      computerUseModel: draft.computerUseModel.trim(),
+      decisionsModel: draft.decisionsModel.trim(),
+      confidenceThreshold: Math.max(0.5, Math.min(0.99, Number(draft.confidenceThreshold))),
+      simulationMode: draft.simulationMode,
+      autoResetAfterPrep: draft.autoResetAfterPrep,
+      showGazeHud: draft.showGazeHud,
+      experimentalGazeMode: Boolean(draft.experimentalGazeMode),
+    });
+    showToast('Studio settings saved', 'success');
+    setOpen(false);
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Studio Settings"
+      data-testid="settings-modal"
+    >
+      <form
+        onSubmit={handleSave}
+        className="w-full max-w-lg rounded-2xl bg-[#111114] border border-white/10 shadow-2xl overflow-hidden"
+      >
+        <div className="px-5 py-4 border-b border-white/[0.08] flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <div className="w-8 h-8 rounded-lg bg-violet-500/15 border border-violet-500/30 flex items-center justify-center">
+              <SlidersHorizontal className="w-4 h-4 text-violet-300" />
+            </div>
+            <div>
+              <h2 className="text-sm font-semibold text-zinc-100">Studio Settings</h2>
+              <p className="text-[11px] text-zinc-500">
+                Gemini models, Decisions confidence gating, and CDP configuration
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setOpen(false)}
+            className="p-1.5 rounded-lg hover:bg-white/[0.07] text-zinc-400 hover:text-zinc-100 transition-colors"
+            aria-label="Close settings"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="p-5 space-y-4 max-h-[70vh] overflow-y-auto">
+          {/* API Key */}
+          <label className="block space-y-1.5">
+            <span className="flex items-center gap-1.5 text-xs font-medium text-zinc-300">
+              <KeyRound className="w-3.5 h-3.5 text-emerald-400" />
+              GEMINI_API_KEY
+            </span>
+            <div className="relative flex items-center">
+              <input
+                type={showKey ? 'text' : 'password'}
+                value={draft.geminiApiKey}
+                onChange={(e) => setDraft({ ...draft, geminiApiKey: e.target.value })}
+                placeholder="AIza... (leave empty for offline Simulation Mode)"
+                className="w-full px-3 py-2 pr-9 rounded-lg bg-[#18181b] border border-white/[0.1] focus:border-emerald-500/60 focus:outline-none text-xs font-mono-tabular text-zinc-100 placeholder:text-zinc-600"
+              />
+              <button
+                type="button"
+                onClick={() => setShowKey((v) => !v)}
+                className="absolute right-2.5 text-zinc-500 hover:text-zinc-200"
+                aria-label="Toggle API key visibility"
+              >
+                {showKey ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+              </button>
+            </div>
+          </label>
+
+          {/* Models */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <label className="block space-y-1.5">
+              <span className="text-xs font-medium text-zinc-300">Computer Use Model</span>
+              <input
+                type="text"
+                value={draft.computerUseModel}
+                onChange={(e) => setDraft({ ...draft, computerUseModel: e.target.value })}
+                className="w-full px-3 py-2 rounded-lg bg-[#18181b] border border-white/[0.1] focus:border-violet-500/60 focus:outline-none text-xs font-mono-tabular text-zinc-100"
+              />
+            </label>
+
+            <label className="block space-y-1.5">
+              <span className="text-xs font-medium text-zinc-300">Decisions Model</span>
+              <input
+                type="text"
+                value={draft.decisionsModel}
+                onChange={(e) => setDraft({ ...draft, decisionsModel: e.target.value })}
+                className="w-full px-3 py-2 rounded-lg bg-[#18181b] border border-white/[0.1] focus:border-violet-500/60 focus:outline-none text-xs font-mono-tabular text-zinc-100"
+              />
+            </label>
+          </div>
+
+          {/* Confidence threshold */}
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-medium text-zinc-300">Decisions Confidence Threshold</span>
+              <span className="font-mono-tabular text-emerald-300">
+                {draft.confidenceThreshold.toFixed(2)}
+              </span>
+            </div>
+            <input
+              type="range"
+              min={0.5}
+              max={0.99}
+              step={0.01}
+              value={draft.confidenceThreshold}
+              onChange={(e) =>
+                setDraft({ ...draft, confidenceThreshold: Number(e.target.value) })
+              }
+              className="studio-slider studio-slider-emerald w-full"
+            />
+            <p className="text-[11px] text-zinc-500">
+              Scripted cues only fire when confidence ≥ threshold, negation is false, and cooldown elapsed.
+            </p>
+          </div>
+
+          {/* Read-only CDP port */}
+          <div className="flex items-center justify-between px-3 py-2 rounded-lg bg-[#09090b] border border-white/[0.06]">
+            <div>
+              <p className="text-xs font-medium text-zinc-300">Remote Debugging Port (CDP)</p>
+              <p className="text-[11px] text-zinc-500">Auto-probed before Electron startup</p>
+            </div>
+            <span className="px-2.5 py-1 rounded bg-[#18181b] border border-white/10 text-xs font-mono-tabular text-zinc-200">
+              127.0.0.1:{draft.cdpPort}
+            </span>
+          </div>
+
+          {/* Toggle switches */}
+          <div className="space-y-2 pt-1">
+            {[
+              {
+                key: 'simulationMode' as const,
+                title: 'Simulation Mode',
+                desc: 'Use offline deterministic matcher & utterance bar instead of live Gemini calls',
+              },
+              {
+                key: 'autoResetAfterPrep' as const,
+                title: 'Auto-Reset After Prep',
+                desc: 'Return stage viewport to initial URL & scroll offset after mapping cues',
+              },
+              {
+                key: 'experimentalGazeMode' as const,
+                title: 'Hands-Free Gaze Mode (Experimental)',
+                desc: 'Opt-in webcam eye-tracking spotlight mode. Off by default.',
+              },
+              ...(draft.experimentalGazeMode
+                ? [
+                    {
+                      key: 'showGazeHud' as const,
+                      title: 'Show Gaze Spotlight HUD',
+                      desc: 'Render non-recorded spotlight glow & closest button pill in Gaze Mode',
+                    },
+                  ]
+                : []),
+            ].map((item) => {
+              const checked = Boolean(draft[item.key]);
+              return (
+                <button
+                  key={item.key}
+                  type="button"
+                  role="switch"
+                  data-testid={item.key === 'experimentalGazeMode' ? 'toggle-experimental-gaze' : undefined}
+                  aria-checked={checked}
+                  onClick={() => setDraft({ ...draft, [item.key]: !checked })}
+                  className="w-full flex items-center justify-between gap-3 px-3 py-2.5 rounded-lg bg-[#18181b]/70 hover:bg-[#18181b] border border-white/[0.06] text-left transition-colors"
+                >
+                  <div>
+                    <div className="text-xs font-medium text-zinc-200">{item.title}</div>
+                    <div className="text-[11px] text-zinc-500">{item.desc}</div>
+                  </div>
+                  <div
+                    className={[
+                      'w-9 h-5 rounded-full p-0.5 transition-colors shrink-0',
+                      checked ? 'bg-emerald-500' : 'bg-zinc-700',
+                    ].join(' ')}
+                  >
+                    <div
+                      className={[
+                        'w-4 h-4 rounded-full bg-white shadow transition-transform',
+                        checked ? 'translate-x-4' : 'translate-x-0',
+                      ].join(' ')}
+                    />
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="px-5 py-3.5 border-t border-white/[0.08] bg-white/[0.015] flex items-center justify-end gap-2">
+          <button
+            type="button"
+            onClick={() => setOpen(false)}
+            className="px-3.5 py-1.5 rounded-lg bg-[#18181b] hover:bg-[#222226] border border-white/10 text-xs font-medium text-zinc-300 transition-colors"
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-xs font-semibold text-zinc-950 transition-colors"
+          >
+            <Save className="w-3.5 h-3.5" />
+            Save Settings
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}

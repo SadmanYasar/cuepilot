@@ -1,0 +1,250 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import { app } from 'electron';
+import ffmpeg from 'fluent-ffmpeg';
+import ffmpegStatic from 'ffmpeg-static';
+
+function resolveFfmpegPath(): string {
+  const staticPath =
+    typeof ffmpegStatic === 'string'
+      ? ffmpegStatic.replace('app.asar', 'app.asar.unpacked')
+      : '';
+  if (staticPath && fs.existsSync(staticPath)) {
+    return staticPath;
+  }
+  return 'ffmpeg';
+}
+
+const FFMPEG_BIN = resolveFfmpegPath();
+ffmpeg.setFfmpegPath(FFMPEG_BIN);
+
+function getDefaultOutputDir(): string {
+  const candidates: string[] = [];
+  try {
+    candidates.push(app.getPath('videos'));
+  } catch {
+    // ignore
+  }
+  try {
+    candidates.push(app.getPath('downloads'));
+  } catch {
+    // ignore
+  }
+  candidates.push(os.tmpdir());
+
+  for (const dir of candidates) {
+    if (dir && fs.existsSync(dir)) return dir;
+  }
+  return os.tmpdir();
+}
+
+export interface ExportSessionOptions {
+  fps: number;
+  width: number;
+  height: number;
+  audioWebmBase64?: string;
+  outputPath?: string;
+}
+
+interface ActiveSession {
+  id: string;
+  proc: ChildProcessWithoutNullStreams;
+  outputPath: string;
+  audioTempPath?: string;
+  fps: number;
+  frameCount: number;
+  stderrBuf: string;
+  exitPromise: Promise<number>;
+}
+
+export class FFmpegExporter {
+  private sessions = new Map<string, ActiveSession>();
+
+  public async startSession(
+    opts: ExportSessionOptions
+  ): Promise<{ sessionId: string; outputPath: string }> {
+    const sessionId = `exp_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    const outDir = getDefaultOutputDir();
+    const outputPath =
+      opts.outputPath && opts.outputPath.trim()
+        ? opts.outputPath.trim()
+        : path.join(outDir, `cuepilot-export-${Date.now()}.mp4`);
+
+    fs.mkdirSync(path.dirname(outputPath), { recursive: true });
+
+    let audioTempPath: string | undefined;
+    if (opts.audioWebmBase64) {
+      const cleaned = opts.audioWebmBase64.replace(/^data:audio\/[^;]+;base64,/, '');
+      audioTempPath = path.join(os.tmpdir(), `cuepilot-audio-${sessionId}.webm`);
+      fs.writeFileSync(audioTempPath, Buffer.from(cleaned, 'base64'));
+    }
+
+    const fps = opts.fps === 30 ? 30 : 60;
+    const width = Math.max(2, Math.floor(opts.width / 2) * 2);
+    const height = Math.max(2, Math.floor(opts.height / 2) * 2);
+
+    const args: string[] = [
+      '-y',
+      '-f',
+      'image2pipe',
+      '-vcodec',
+      'mjpeg',
+      '-framerate',
+      String(fps),
+      '-i',
+      'pipe:0',
+    ];
+
+    if (audioTempPath && fs.existsSync(audioTempPath)) {
+      args.push('-i', audioTempPath);
+    }
+
+    args.push(
+      '-vf',
+      `scale=${width}:${height}:flags=lanczos`,
+      '-c:v',
+      'libx264',
+      '-pix_fmt',
+      'yuv420p',
+      '-preset',
+      'veryfast',
+      '-crf',
+      '18',
+      '-r',
+      String(fps)
+    );
+
+    if (audioTempPath && fs.existsSync(audioTempPath)) {
+      args.push('-c:a', 'aac', '-b:a', '192k', '-shortest');
+    }
+
+    args.push('-movflags', '+faststart', outputPath);
+
+    const proc = spawn(FFMPEG_BIN, args, { stdio: ['pipe', 'pipe', 'pipe'] });
+    const session: ActiveSession = {
+      id: sessionId,
+      proc,
+      outputPath,
+      audioTempPath,
+      fps,
+      frameCount: 0,
+      stderrBuf: '',
+      exitPromise: new Promise<number>((resolve, reject) => {
+        proc.on('error', reject);
+        proc.on('close', (code) => resolve(code ?? 0));
+      }),
+    };
+
+    proc.stderr.on('data', (chunk: Buffer) => {
+      session.stderrBuf += chunk.toString();
+      if (session.stderrBuf.length > 8000) {
+        session.stderrBuf = session.stderrBuf.slice(-8000);
+      }
+    });
+
+    this.sessions.set(sessionId, session);
+    return { sessionId, outputPath };
+  }
+
+  public async writeFrame(sessionId: string, jpegOrRawBuffer: Uint8Array): Promise<void> {
+    const session = this.sessions.get(sessionId);
+    if (!session) {
+      throw new Error(`Export session not found: ${sessionId}`);
+    }
+    const buf = Buffer.from(
+      jpegOrRawBuffer.buffer,
+      jpegOrRawBuffer.byteOffset,
+      jpegOrRawBuffer.byteLength
+    );
+    session.frameCount += 1;
+
+    const ok = session.proc.stdin.write(buf);
+    if (!ok) {
+      await new Promise<void>((resolve, reject) => {
+        const onDrain = () => {
+          session.proc.stdin.off('error', onError);
+          resolve();
+        };
+        const onError = (err: Error) => {
+          session.proc.stdin.off('drain', onDrain);
+          reject(err);
+        };
+        session.proc.stdin.once('drain', onDrain);
+        session.proc.stdin.once('error', onError);
+      });
+    }
+  }
+
+  public async finishSession(
+    sessionId: string
+  ): Promise<{ ok: boolean; outputPath: string; durationSec: number; sizeBytes: number }> {
+    const session = this.sessions.get(sessionId);
+    if (!session) {
+      throw new Error(`Export session not found: ${sessionId}`);
+    }
+
+    try {
+      session.proc.stdin.end();
+      const code = await session.exitPromise;
+      if (code !== 0) {
+        throw new Error(`FFmpeg exited with code ${code}: ${session.stderrBuf.slice(-600)}`);
+      }
+      const stat = fs.statSync(session.outputPath);
+      return {
+        ok: true,
+        outputPath: session.outputPath,
+        durationSec: Number((session.frameCount / session.fps).toFixed(2)),
+        sizeBytes: stat.size,
+      };
+    } finally {
+      this.sessions.delete(sessionId);
+      if (session.audioTempPath && fs.existsSync(session.audioTempPath)) {
+        try {
+          fs.unlinkSync(session.audioTempPath);
+        } catch {
+          // ignore
+        }
+      }
+    }
+  }
+
+  public saveRecordingWebm(payload: {
+    videoBase64: string;
+    audioBase64?: string;
+  }): { videoPath: string; audioPath?: string } {
+    const outDir = getDefaultOutputDir();
+    const ts = Date.now();
+    const videoClean = payload.videoBase64.replace(/^data:video\/[^;]+;base64,/, '');
+    const videoPath = path.join(outDir, `cuepilot-raw-${ts}.webm`);
+    fs.writeFileSync(videoPath, Buffer.from(videoClean, 'base64'));
+
+    let audioPath: string | undefined;
+    if (payload.audioBase64) {
+      const audioClean = payload.audioBase64.replace(/^data:audio\/[^;]+;base64,/, '');
+      audioPath = path.join(outDir, `cuepilot-audio-${ts}.webm`);
+      fs.writeFileSync(audioPath, Buffer.from(audioClean, 'base64'));
+    }
+
+    return { videoPath, audioPath };
+  }
+
+  public dispose(): void {
+    for (const [, session] of this.sessions) {
+      try {
+        session.proc.kill('SIGTERM');
+      } catch {
+        // ignore
+      }
+      if (session.audioTempPath && fs.existsSync(session.audioTempPath)) {
+        try {
+          fs.unlinkSync(session.audioTempPath);
+        } catch {
+          // ignore
+        }
+      }
+    }
+    this.sessions.clear();
+  }
+}
