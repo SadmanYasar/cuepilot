@@ -8,7 +8,7 @@ export interface UpdateCheckResult {
   error?: string;
 }
 
-const DEFAULT_GITHUB_REPO = process.env.CUEPILOT_GITHUB_REPO || '';
+const DEFAULT_GITHUB_REPO = process.env.CUEPILOT_GITHUB_REPO || 'SadmanYasar/cuepilot';
 
 function parseSemver(version: string): [number, number, number] {
   const clean = version.trim().replace(/^v/i, '').split('-')[0];

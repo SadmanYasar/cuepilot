@@ -111,7 +111,7 @@ Download the latest pre-built desktop installer from **[GitHub Releases](../../r
 ### Install & Launch
 
 ```bash
-git clone https://github.com/<your-username>/cuepilot.git
+git clone https://github.com/SadmanYasar/cuepilot.git
 cd cuepilot
 npm install
 cp .env.example .env
