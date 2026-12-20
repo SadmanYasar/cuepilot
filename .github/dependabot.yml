@@ -1,26 +1,50 @@
 version: 2
 updates:
+  # npm dependencies: monthly grouped minor/patch updates with a 7-day supply-chain cooldown.
+  # Breaking major upgrades are ignored for routine version PRs (handled intentionally),
+  # while GitHub Dependabot Security Alerts/Updates still trigger immediately for CVEs.
   - package-ecosystem: npm
     directory: "/"
     schedule:
-      interval: weekly
-      day: monday
-    open-pull-requests-limit: 5
+      interval: monthly
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 2
+    ignore:
+      - dependency-name: "*"
+        update-types:
+          - version-update:semver-major
     groups:
-      minor-and-patch:
+      production-dependencies:
+        dependency-type: production
         update-types:
           - minor
           - patch
+      development-dependencies:
+        dependency-type: development
+        update-types:
+          - minor
+          - patch
+    commit-message:
+      prefix: "chore(deps)"
     labels:
       - dependencies
       - devops
 
+  # GitHub Actions: single grouped monthly PR (max 1 open PR).
   - package-ecosystem: github-actions
     directory: "/"
     schedule:
-      interval: weekly
-      day: monday
-    open-pull-requests-limit: 5
+      interval: monthly
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 1
+    groups:
+      github-actions:
+        patterns:
+          - "*"
+    commit-message:
+      prefix: "ci(deps)"
     labels:
       - ci
       - devops
