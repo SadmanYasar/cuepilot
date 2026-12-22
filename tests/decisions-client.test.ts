@@ -11,7 +11,7 @@ import type { CompiledAction, GazeCandidate, ScriptCue, StudioSettings } from '.
 
 const baseSettings: StudioSettings = {
   geminiApiKey: '',
-  computerUseModel: 'gemini-2.5-computer-use-preview',
+  computerUseModel: 'gemini-helium',
   decisionsModel: 'gemini-decision-2',
   cdpPort: 9222,
   confidenceThreshold: 0.9,

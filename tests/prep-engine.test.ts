@@ -9,8 +9,8 @@ import type { StudioSettings } from '../src/types/schema';
 
 const BASE_SETTINGS: StudioSettings = {
   geminiApiKey: '',
-  computerUseModel: 'gemini-2.5-computer-use-preview',
-  decisionsModel: 'gemini-2.5-flash',
+  computerUseModel: 'gemini-helium',
+  decisionsModel: 'gemini-decision-2',
   cdpPort: 9222,
   confidenceThreshold: 0.9,
   simulationMode: true,
