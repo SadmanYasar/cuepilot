@@ -437,10 +437,10 @@ async function resolveWithGeminiComputerUse(
 
     const candidateModels = Array.from(
       new Set([
-        settings.computerUseModel || 'gemini-3-flash-preview',
-        'gemini-3-flash-preview',
+        settings.computerUseModel || 'gemini-helium',
+        'gemini-helium',
         'gemini-4-neon',
-        'gemini-2.5-computer-use-preview',
+        'gemini-4-carbon',
       ]),
     );
 

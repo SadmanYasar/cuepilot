@@ -49,7 +49,7 @@ Recording polished product demos usually means juggling a script, clicking tiny 
 | Capability | What It Does |
 | :--- | :--- |
 | 🎬 **Scripted Choreography** | Inline `[action]` parser extracts clicks, hovers, scrolls, humanized typing, and zoom levels directly from your markdown teleprompter script. |
-| 🧠 **Offline AI Prep Engine** | Resolves natural-language cues against the live embedded Chromium `<webview>` via **Gemini Computer Use** (`gemini-3-flash-preview` / `gemini-4-neon` Interactions API) + Playwright CDP, stepping through tabs/modals and resetting cleanly back to start. |
+| 🧠 **Offline AI Prep Engine** | Resolves natural-language cues against the live embedded Chromium `<webview>` via **Gemini Computer Use** (`gemini-helium` / `gemini-4-neon` / `gemini-4-carbon` Interactions API) + Playwright CDP, stepping through tabs/modals and resetting cleanly back to start. |
 | ⚡ **Sub-200ms Live Conductor** | Streams rolling 2.5s 16kHz PCM audio chunks (sliding every 400ms) + `640×360` viewport frames to **Gemini Decisions API (`gemini-decision-2`)** with parallel `choice` + `noul` guardrails (negation blocking, UI readiness check, 1.5s cooldown). |
 | 🪟 **Dual-Mode Teleprompter** | Docked unobtrusively above the 16:9 stage or popped out into a frameless, always-on-top translucent window positioned right under your webcam (`setContentProtection(true)` on macOS so recordings stay clean). |
 | 🖱️ **Humanized Motion & Smart Zoom** | Cubic Bezier cursor paths with ease-in-out timing, ~45ms humanized keystroke cadence, and automatic pan-merging when consecutive zooms happen within `2.5s`. |
@@ -121,7 +121,7 @@ Add your key to `.env` (or paste it later inside the in-app **Settings** modal):
 
 ```env
 GEMINI_API_KEY=your_gemini_api_key_here
-GEMINI_COMPUTER_USE_MODEL=gemini-3-flash-preview
+GEMINI_COMPUTER_USE_MODEL=gemini-helium
 GEMINI_DECISIONS_MODEL=gemini-decision-2
 CDP_PORT=9222
 DECISIONS_CONFIDENCE_THRESHOLD=0.90
@@ -218,7 +218,7 @@ node tests/e2e/verify-milestones.mjs # Run live Electron + Playwright CDP + MP4 
 | Variable | Default | Description |
 | :--- | :--- | :--- |
 | `GEMINI_API_KEY` | *(empty)* | Gemini API key (enables live Computer Use & Decisions API; empty = Simulation Mode) |
-| `GEMINI_COMPUTER_USE_MODEL` | `gemini-3-flash-preview` | Model used during offline **Map Actions** pass (also supports `gemini-4-neon`) |
+| `GEMINI_COMPUTER_USE_MODEL` | `gemini-helium` | Primary model for offline **Map Actions** (fallbacks: `gemini-4-neon`, `gemini-4-carbon`) |
 | `GEMINI_DECISIONS_MODEL` | `gemini-decision-2` | Sub-200ms `v1beta` Decisions API model for live audio/frame gating |
 | `CDP_PORT` | `9222` | Starting port for Electron remote debugging (auto-probes if busy) |
 | `DECISIONS_CONFIDENCE_THRESHOLD` | `0.90` | Minimum confidence required to fire a scripted cue |

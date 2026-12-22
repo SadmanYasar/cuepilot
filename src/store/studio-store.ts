@@ -26,7 +26,7 @@ const STORAGE_KEYS = {
 
 export const DEFAULT_SETTINGS: StudioSettings = {
   geminiApiKey: '',
-  computerUseModel: 'gemini-3-flash-preview',
+  computerUseModel: 'gemini-helium',
   decisionsModel: 'gemini-decision-2',
   cdpPort: 9222,
   confidenceThreshold: 0.9,

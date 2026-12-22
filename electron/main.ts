@@ -136,7 +136,7 @@ function getDefaultDemoUrl(): string {
 
 let settings: StudioSettings = {
   geminiApiKey: process.env.GEMINI_API_KEY || '',
-  computerUseModel: process.env.GEMINI_COMPUTER_USE_MODEL || 'gemini-3-flash-preview',
+  computerUseModel: process.env.GEMINI_COMPUTER_USE_MODEL || 'gemini-helium',
   decisionsModel: process.env.GEMINI_DECISIONS_MODEL || 'gemini-decision-2',
   cdpPort: INITIAL_CDP_PORT,
   confidenceThreshold: Number(process.env.DECISIONS_CONFIDENCE_THRESHOLD) || 0.9,
