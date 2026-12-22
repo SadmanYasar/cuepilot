@@ -1,5 +1,8 @@
 export type ActionType = 'click' | 'hover' | 'scroll' | 'type' | 'zoom_only';
 export type OperatingMode = 'scripted' | 'freestyle';
+export type WorkflowMode = 'live_take' | 'audio_stitch' | 'script_to_video';
+export type TargetPlatform = 'web' | 'macos' | 'android' | 'ios';
+export type AspectPreset = '16:9' | '9:16' | '1:1';
 export type SpringPreset = 'mellow' | 'smooth' | 'snappy';
 export type CursorStyle = 'macos' | 'dot' | 'spotlight' | 'hidden';
 
@@ -111,6 +114,60 @@ export interface StudioSettings {
   autoResetAfterPrep: boolean;
   showGazeHud: boolean;
   experimentalGazeMode?: boolean;
+  elevenLabsApiKey?: string;
+  elevenLabsVoiceId?: string;
+}
+
+export interface WebcamPipOptions {
+  enabled: boolean;
+  shape: 'circle' | 'rounded' | 'split';
+  corner: 'bottom-left' | 'bottom-right' | 'top-left' | 'top-right';
+  sizeRatio: number; // e.g. 0.18 of viewport width
+}
+
+export interface WordTimestamp {
+  word: string;
+  startMs: number;
+  endMs: number;
+}
+
+export interface AlignedCueTimestamp {
+  cueId: string;
+  timestampMs: number;
+  confidence: number;
+  source: 'tts' | 'gemini_audio' | 'proportional' | 'manual';
+  matchedText?: string;
+}
+
+export interface TTSSynthesisResult {
+  provider: 'elevenlabs' | 'mock';
+  audioBase64?: string;
+  mimeType: string;
+  spokenText: string;
+  durationMs: number;
+  words: WordTimestamp[];
+  cueTimestamps: AlignedCueTimestamp[];
+}
+
+export interface SegmentedReplayStep {
+  index: number;
+  cueId: string;
+  targetStartMs: number;
+  targetEndMs: number;
+  targetDurationMs: number;
+  action: CompiledAction;
+}
+
+export interface RemotionBundleOptions {
+  projectName?: string;
+  fps: 60 | 30;
+  aspectPreset: AspectPreset;
+  springPreset: SpringPreset;
+  cursorStyle: CursorStyle;
+  showClickRipples: boolean;
+  showCaptions: boolean;
+  webcamPip?: WebcamPipOptions;
+  deviceFrame?: 'none' | 'browser' | 'phone' | 'macos';
 }
 
 export interface ExportOptions {
