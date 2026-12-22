@@ -399,6 +399,20 @@ async function collectDomCatalog(page: any): Promise<CatalogElement[]> {
   }
 }
 
+function extractNormalizedCoordsFromCall(callObj: any): { x: number; y: number } | null {
+  if (!callObj || typeof callObj !== 'object') return null;
+  const args = callObj.args ?? callObj.arguments ?? callObj.action ?? callObj;
+  if (Array.isArray(args?.coordinate) && args.coordinate.length >= 2) {
+    const x = Number(args.coordinate[0]);
+    const y = Number(args.coordinate[1]);
+    if (Number.isFinite(x) && Number.isFinite(y)) return { x, y };
+  }
+  const x = Number(args?.x);
+  const y = Number(args?.y);
+  if (Number.isFinite(x) && Number.isFinite(y)) return { x, y };
+  return null;
+}
+
 async function resolveWithGeminiComputerUse(
   page: any,
   cue: ScriptCue,
@@ -417,20 +431,55 @@ async function resolveWithGeminiComputerUse(
     const GoogleGenAI = genaiModule.GoogleGenAI ?? genaiModule.default?.GoogleGenAI;
     if (!GoogleGenAI) return null;
 
-    const ai = new GoogleGenAI({ apiKey: settings.geminiApiKey });
+    const ai = new GoogleGenAI({ apiKey: settings.geminiApiKey, apiVersion: 'v1beta' });
     const screenshotBuf: Buffer = await page.screenshot({ type: 'png' });
     const base64Png = screenshotBuf.toString('base64');
 
     const candidateModels = Array.from(
       new Set([
-        settings.computerUseModel || 'gemini-2.5-computer-use-preview',
-        'gemini-2.5-computer-use-preview-10-2025',
+        settings.computerUseModel || 'gemini-3-flash-preview',
+        'gemini-3-flash-preview',
+        'gemini-4-neon',
+        'gemini-2.5-computer-use-preview',
       ]),
     );
 
     const prompt = `Locate the single UI element needed to perform this action on the current screen: "${cue.rawInstruction}" (context: "${cue.anchorText}"). Action type: ${cue.actionType}. Click or target the center of that element.`;
 
     for (const model of candidateModels) {
+      // 1. Prefer the modern Gemini Interactions API (`computer_use` native tool on Gemini 3/4)
+      if (typeof ai.interactions?.create === 'function') {
+        try {
+          const interaction = await ai.interactions.create({
+            model,
+            input: [
+              { type: 'text', text: prompt },
+              { type: 'image', data: base64Png, mime_type: 'image/png' },
+            ],
+            tools: [{ type: 'computer_use', environment: 'browser' }],
+          });
+
+          const outputs: any[] = Array.isArray(interaction?.outputs) ? interaction.outputs : [];
+          for (const out of outputs) {
+            const coords =
+              extractNormalizedCoordsFromCall(out?.computer_use_call) ??
+              extractNormalizedCoordsFromCall(out?.function_call) ??
+              extractNormalizedCoordsFromCall(out);
+            if (coords) {
+              const pxX = (coords.x / 1000) * VIEWPORT_WIDTH;
+              const pxY = (coords.y / 1000) * VIEWPORT_HEIGHT;
+              const snapped = snapToNearestElement(pxX, pxY, catalog);
+              if (snapped) {
+                return snapped;
+              }
+            }
+          }
+        } catch {
+          // Fall through to models.generateContent below
+        }
+      }
+
+      // 2. Fallback: standard generateContent with computerUse tool
       try {
         const response = await ai.models.generateContent({
           model,
@@ -453,23 +502,20 @@ async function resolveWithGeminiComputerUse(
           },
         });
 
-        const parts: any[] =
-          response?.candidates?.[0]?.content?.parts ?? [];
+        const parts: any[] = response?.candidates?.[0]?.content?.parts ?? [];
         const fnCall = parts.find((p) => p?.functionCall)?.functionCall;
-        const args = fnCall?.args ?? {};
-        const normX = Number(args.x);
-        const normY = Number(args.y);
+        const coords = extractNormalizedCoordsFromCall(fnCall);
 
-        if (Number.isFinite(normX) && Number.isFinite(normY)) {
-          const pxX = (normX / 1000) * VIEWPORT_WIDTH;
-          const pxY = (normY / 1000) * VIEWPORT_HEIGHT;
+        if (coords) {
+          const pxX = (coords.x / 1000) * VIEWPORT_WIDTH;
+          const pxY = (coords.y / 1000) * VIEWPORT_HEIGHT;
           const snapped = snapToNearestElement(pxX, pxY, catalog);
           if (snapped) {
             return snapped;
           }
         }
       } catch {
-        // Try fallback preview model
+        // Try next fallback model
       }
     }
   } catch {

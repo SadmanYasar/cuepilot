@@ -131,7 +131,7 @@ function createMockCuePilotApi() {
     saveRecordingWebm: vi.fn().mockResolvedValue({ videoPath: '/tmp/raw.webm' }),
     getSettings: vi.fn().mockResolvedValue({
       geminiApiKey: '',
-      computerUseModel: 'gemini-2.5-computer-use-preview',
+      computerUseModel: 'gemini-3-flash-preview',
       decisionsModel: 'gemini-decision-2',
       cdpPort: 9222,
       confidenceThreshold: 0.9,
@@ -141,7 +141,7 @@ function createMockCuePilotApi() {
     }),
     updateSettings: vi.fn().mockImplementation(async (patch: Record<string, unknown>) => ({
       geminiApiKey: '',
-      computerUseModel: 'gemini-2.5-computer-use-preview',
+      computerUseModel: 'gemini-3-flash-preview',
       decisionsModel: 'gemini-decision-2',
       cdpPort: 9222,
       confidenceThreshold: 0.9,
