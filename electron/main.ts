@@ -351,6 +351,7 @@ function createTeleprompterWindow(): BrowserWindow {
 
   win.on('closed', () => {
     teleprompterWindow = null;
+    sendToMain('cuepilot:teleprompter-command', 'dock');
   });
 
   return win;

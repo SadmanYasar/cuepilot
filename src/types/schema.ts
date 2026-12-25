@@ -205,7 +205,7 @@ export interface TeleprompterSyncState {
   micRms: number;
 }
 
-export type TeleprompterCommand = 'fire_next' | 'skip' | 'toggle_pause';
+export type TeleprompterCommand = 'fire_next' | 'skip' | 'toggle_pause' | 'dock';
 
 export interface CuePilotAPI {
   attachWebview(webContentsId: number): Promise<{ ok: boolean; url: string; defaultDemoUrl: string }>;
