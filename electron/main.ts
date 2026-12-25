@@ -3,7 +3,16 @@ import fs from 'node:fs';
 import http from 'node:http';
 import net from 'node:net';
 import dotenv from 'dotenv';
-import { app, BrowserWindow, ipcMain, Menu, screen, type MenuItemConstructorOptions } from 'electron';
+import {
+  app,
+  BrowserWindow,
+  ipcMain,
+  Menu,
+  screen,
+  session,
+  systemPreferences,
+  type MenuItemConstructorOptions,
+} from 'electron';
 import { CDPController } from './cdp-controller';
 import { FFmpegExporter } from './ffmpeg-exporter';
 import { checkForUpdates } from './updater';
@@ -610,6 +619,42 @@ async function bootstrap(): Promise<void> {
 
   await app.whenReady();
   loadPersistedSettings();
+
+  // Grant microphone/media permissions for CuePilot's local renderer & ask macOS TCC when needed.
+  const ALLOWED_PERMISSIONS = new Set(['media', 'audioCapture', 'videoCapture', 'display-capture', 'clipboard-read', 'clipboard-sanitized-write']);
+  session.defaultSession.setPermissionCheckHandler((_webContents, permission) =>
+    ALLOWED_PERMISSIONS.has(permission)
+  );
+  session.defaultSession.setPermissionRequestHandler(async (_webContents, permission, callback, details) => {
+    if (!ALLOWED_PERMISSIONS.has(permission)) {
+      callback(false);
+      return;
+    }
+    if (process.platform === 'darwin' && permission === 'media') {
+      const mediaTypes =
+        'mediaTypes' in details && Array.isArray(details.mediaTypes) ? details.mediaTypes : ['audio'];
+      try {
+        let granted = true;
+        if (mediaTypes.includes('audio')) {
+          const status = systemPreferences.getMediaAccessStatus('microphone');
+          granted =
+            status === 'granted' || (await systemPreferences.askForMediaAccess('microphone'));
+        }
+        if (granted && mediaTypes.includes('video')) {
+          const camStatus = systemPreferences.getMediaAccessStatus('camera');
+          granted =
+            camStatus === 'granted' || (await systemPreferences.askForMediaAccess('camera'));
+        }
+        callback(granted);
+        return;
+      } catch (err) {
+        console.warn('[cuepilot] Failed to request macOS media access:', err);
+        callback(false);
+        return;
+      }
+    }
+    callback(true);
+  });
 
   const menuTemplate: MenuItemConstructorOptions[] = [
     ...(process.platform === 'darwin'

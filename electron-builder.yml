@@ -30,6 +30,9 @@ mac:
   category: public.app-category.video
   hardenedRuntime: true
   gatekeeperAssess: false
+  extendInfo:
+    NSMicrophoneUsageDescription: "CuePilot needs microphone access to track your voice against your teleprompter script and trigger demo actions on cue."
+    NSCameraUsageDescription: "CuePilot optionally uses the camera for presenter capture and experimental gaze features."
   target:
     - target: dmg
       arch:
