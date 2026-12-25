@@ -179,6 +179,7 @@ function persistSettingsToDisk(): void {
 
 let mainWindow: BrowserWindow | null = null;
 let teleprompterWindow: BrowserWindow | null = null;
+let lastTeleprompterState: TeleprompterSyncState | null = null;
 let cdpController: CDPController | null = null;
 const ffmpegExporter = new FFmpegExporter();
 const conductor = new DecisionsConductor(1500);
@@ -341,6 +342,12 @@ function createTeleprompterWindow(): BrowserWindow {
       hash: 'teleprompter',
     });
   }
+
+  win.webContents.once('did-finish-load', () => {
+    if (lastTeleprompterState && !win.isDestroyed()) {
+      win.webContents.send('cuepilot:teleprompter-state', lastTeleprompterState);
+    }
+  });
 
   win.on('closed', () => {
     teleprompterWindow = null;
@@ -580,6 +587,7 @@ function registerIpcHandlers(): void {
   });
 
   ipcMain.on('cuepilot:sync-teleprompter-state', (_e, state: TeleprompterSyncState) => {
+    lastTeleprompterState = state;
     if (teleprompterWindow && !teleprompterWindow.isDestroyed()) {
       teleprompterWindow.webContents.send('cuepilot:teleprompter-state', state);
     }

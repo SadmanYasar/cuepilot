@@ -28,12 +28,19 @@ function DetachedTeleprompterWindow() {
   const [paused, setPaused] = useState(false);
 
   useEffect(() => {
+    const prevHtmlBg = document.documentElement.style.background;
+    const prevBodyBg = document.body.style.background;
+    document.documentElement.style.background = 'transparent';
+    document.body.style.background = 'transparent';
+
     const off = window.cuepilot?.onTeleprompterState?.((incoming) => {
       if (incoming && Array.isArray(incoming.segments)) {
         setState(incoming);
       }
     });
     return () => {
+      document.documentElement.style.background = prevHtmlBg;
+      document.body.style.background = prevBodyBg;
       off?.();
     };
   }, []);

@@ -299,7 +299,7 @@ export function StudioLayout() {
       scrollSpeed: teleprompterSpeed,
       micRms,
     });
-  }, [segments, activeCueId, completedCueIds, isRecording, teleprompterSpeed, micRms]);
+  }, [segments, activeCueId, completedCueIds, isRecording, teleprompterSpeed, micRms, teleprompterDetached]);
 
   // Recording elapsed timer
   useEffect(() => {

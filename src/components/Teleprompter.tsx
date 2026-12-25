@@ -159,8 +159,8 @@ export function Teleprompter({
       data-testid="teleprompter"
       style={detached ? undefined : { height: `${dockedHeight}px` }}
       className={[
-        'w-full backdrop-blur-2xl bg-[#141418]/88 border border-white/[0.08] rounded-xl overflow-hidden flex flex-col select-none',
-        detached ? 'h-full shadow-2xl shadow-black/60' : '',
+        'w-full backdrop-blur-2xl border border-white/[0.12] rounded-xl overflow-hidden flex flex-col select-none',
+        detached ? 'h-full bg-[#141418]/[0.94] shadow-2xl shadow-black/70' : 'bg-[#141418]/90',
       ].join(' ')}
     >
       {/* Calm top toolbar */}
