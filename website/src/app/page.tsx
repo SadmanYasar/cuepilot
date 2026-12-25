@@ -24,6 +24,7 @@ import { TracingBeam } from '@/components/ui/tracing-beam';
 import { BentoGrid, BentoGridItem } from '@/components/ui/bento-grid';
 import { BackgroundBeams } from '@/components/ui/background-beams';
 import { CuePilotPreview } from '@/components/CuePilotPreview';
+import { CuePilotLogo } from '@/components/CuePilotLogo';
 
 const RELEASES_URL = 'https://github.com/SadmanYasar/cuepilot/releases/latest';
 const REPO_URL = 'https://github.com/SadmanYasar/cuepilot';
@@ -156,9 +157,7 @@ export default function HomePage() {
           className="mx-auto max-w-4xl flex items-center justify-between gap-4 rounded-full border border-white/[0.09] bg-[#0e0e12]/75 px-4 py-2 backdrop-blur-xl shadow-[0_10px_40px_rgba(0,0,0,0.45)]"
         >
           <a href="#top" className="flex items-center gap-2.5 text-sm font-semibold tracking-tight text-white">
-            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br from-indigo-500 to-violet-500 shadow-[0_0_20px_rgba(99,102,241,0.45)]">
-              <Wand2 className="h-3.5 w-3.5 text-white" />
-            </span>
+            <CuePilotLogo size={26} className="shrink-0 drop-shadow-[0_0_12px_rgba(99,102,241,0.45)]" />
             <span>CuePilot</span>
           </a>
 
@@ -424,7 +423,10 @@ export default function HomePage() {
 
       <footer className="border-t border-white/[0.06] py-8 px-4">
         <div className="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-zinc-500">
-          <span>© {new Date().getFullYear()} CuePilot · Built by Sadman Yasar</span>
+          <span className="flex items-center gap-2">
+            <CuePilotLogo size={18} className="shrink-0" />
+            <span>© {new Date().getFullYear()} CuePilot · Built by Sadman Yasar</span>
+          </span>
           <div className="flex items-center gap-5">
             <a href={REPO_URL} target="_blank" rel="noreferrer" className="hover:text-zinc-200 transition-colors">
               GitHub
