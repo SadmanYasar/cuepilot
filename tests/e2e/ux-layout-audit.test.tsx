@@ -3,7 +3,7 @@
  */
 import React from 'react';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { render, fireEvent, waitFor, cleanup } from '@testing-library/react';
+import { render, fireEvent, waitFor, cleanup, act } from '@testing-library/react';
 import App from '../../src/App';
 import { useStudioStore } from '../../src/store/studio-store';
 import type { CompiledAction, GazeCandidate, ScriptCue } from '../../src/types/schema';
@@ -339,5 +339,47 @@ describe('CuePilot native macOS UX & layout audit', () => {
     await waitFor(() => {
       expect(queryAllByTestId('gaze-spotlight-svg').length).toBe(0);
     });
+  });
+
+  it('7. supports deleting zoom keyframes via inline ×, right-click, Delete/Backspace, and Clear', () => {
+    const { getByTestId, queryAllByTitle, queryByTestId } = render(<App />);
+
+    // Add 3 zoom keyframes
+    fireEvent.click(getByTestId('btn-add-zoom'));
+    fireEvent.click(getByTestId('btn-add-zoom'));
+    fireEvent.click(getByTestId('btn-add-zoom'));
+    expect(useStudioStore.getState().zoomKeyframes.length).toBe(3);
+
+    // 1. Delete via header Delete button
+    fireEvent.click(getByTestId('btn-delete-zoom'));
+    expect(useStudioStore.getState().zoomKeyframes.length).toBe(2);
+
+    // 2. Delete via Delete key on selected keyframe
+    const remainingId = useStudioStore.getState().zoomKeyframes[0].id;
+    act(() => {
+      useStudioStore.setState({ selectedKeyframeId: remainingId });
+    });
+    fireEvent.keyDown(window, { key: 'Delete' });
+    expect(useStudioStore.getState().zoomKeyframes.length).toBe(1);
+
+    // 3. Delete via Clear button
+    fireEvent.click(getByTestId('btn-clear-zooms'));
+    expect(useStudioStore.getState().zoomKeyframes.length).toBe(0);
+    expect(queryByTestId('btn-clear-zooms')).toBeNull();
+
+    // 4. Delete via inline × button
+    fireEvent.click(getByTestId('btn-add-zoom'));
+    expect(useStudioStore.getState().zoomKeyframes.length).toBe(1);
+    const xBtn = queryAllByTitle('Delete zoom keyframe')[0];
+    expect(xBtn).toBeTruthy();
+    fireEvent.click(xBtn);
+    expect(useStudioStore.getState().zoomKeyframes.length).toBe(0);
+
+    // 5. Delete via right-click context menu
+    fireEvent.click(getByTestId('btn-add-zoom'));
+    const block = getByTestId('timeline-editor').querySelector('[data-kf-handle="block"]');
+    expect(block).toBeTruthy();
+    fireEvent.contextMenu(block!);
+    expect(useStudioStore.getState().zoomKeyframes.length).toBe(0);
   });
 });

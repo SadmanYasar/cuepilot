@@ -20,6 +20,7 @@ import {
 import { useStudioStore } from '../store/studio-store';
 import { evaluateSpringCamera } from '../core/motion-engine';
 import { GazeTracker, shouldSuspendGaze } from '../core/gaze-tracker';
+import { LiveAudioMonitor } from '../core/live-audio-monitor';
 import { StudioRecorder } from '../core/recorder';
 import { StageOverlay } from './StageOverlay';
 import { Teleprompter } from './Teleprompter';
@@ -153,7 +154,9 @@ export function StudioLayout() {
   const setGazeCandidates = useStudioStore((s) => s.setGazeCandidates);
   const setGazeActive = useStudioStore((s) => s.setGazeActive);
   const setGazeStatus = useStudioStore((s) => s.setGazeStatus);
+  const setMicRms = useStudioStore((s) => s.setMicRms);
   const simulateUtterance = useStudioStore((s) => s.simulateUtterance);
+  const evaluateLiveAudio = useStudioStore((s) => s.evaluateLiveAudio);
   const setTeleprompterSpeed = useStudioStore((s) => s.setTeleprompterSpeed);
   const toggleTeleprompterDetached = useStudioStore((s) => s.toggleTeleprompterDetached);
   const toggleTeleprompterPaused = useStudioStore((s) => s.toggleTeleprompterPaused);
@@ -168,6 +171,7 @@ export function StudioLayout() {
   const scriptInputRef = useRef<HTMLTextAreaElement | null>(null);
   const urlInputRef = useRef<HTMLInputElement | null>(null);
   const recorderRef = useRef<StudioRecorder | null>(null);
+  const liveAudioRef = useRef<LiveAudioMonitor | null>(null);
   const gazeTrackerRef = useRef<GazeTracker | null>(null);
   const attachedIdRef = useRef<number | null>(null);
 
@@ -311,6 +315,38 @@ export function StudioLayout() {
     return () => window.clearInterval(id);
   }, [isRecording, recordingStartMs, setRecordingDurationMs]);
 
+  // Live microphone monitoring & Decisions API chunk streaming while recording
+  useEffect(() => {
+    if (!isRecording) {
+      liveAudioRef.current?.stop();
+      liveAudioRef.current = null;
+      return;
+    }
+
+    const monitor = new LiveAudioMonitor({
+      onRms: (rms) => setMicRms(rms),
+      onChunk: (wavBase64) => {
+        const liveSettings = useStudioStore.getState().settings;
+        if (!liveSettings.simulationMode && liveSettings.geminiApiKey) {
+          void evaluateLiveAudio(wavBase64);
+        }
+      },
+      onError: (err) => {
+        showToast(
+          `Microphone unavailable: ${err.message}. Use Try Voice Cue or check macOS Mic permissions.`,
+          'warning',
+        );
+      },
+    });
+    liveAudioRef.current = monitor;
+    void monitor.start();
+
+    return () => {
+      monitor.stop();
+      liveAudioRef.current = null;
+    };
+  }, [isRecording, setMicRms, evaluateLiveAudio, showToast]);
+
   // Enforce strict gaze suspension rule & manage GazeTracker / candidate polling
   const experimentalGazeEnabled = Boolean(settings.experimentalGazeMode);
   const gazeSuspended = !experimentalGazeEnabled || shouldSuspendGaze(mode, teleprompterOpen);
@@ -450,7 +486,13 @@ export function StudioLayout() {
       const rec = new StudioRecorder();
       recorderRef.current = rec;
       await rec.start(wcId);
-      showToast('Recording started', 'info');
+      const liveReady = !settings.simulationMode && Boolean(settings.geminiApiKey);
+      showToast(
+        liveReady
+          ? 'Recording & listening live for cues'
+          : 'Recording started (voice triggers need live mode + API key)',
+        'info',
+      );
     } catch {
       recorderRef.current = null;
       showToast('Recording started (snapshot mode)', 'info');
