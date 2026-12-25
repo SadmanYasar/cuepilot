@@ -1,5 +1,8 @@
 export type ActionType = 'click' | 'hover' | 'scroll' | 'type' | 'zoom_only';
 export type OperatingMode = 'scripted' | 'freestyle';
+export type WorkflowMode = 'live_take' | 'audio_stitch' | 'script_to_video';
+export type TargetPlatform = 'web' | 'macos' | 'android' | 'ios';
+export type AspectPreset = '16:9' | '9:16' | '1:1';
 export type SpringPreset = 'mellow' | 'smooth' | 'snappy';
 export type CursorStyle = 'macos' | 'dot' | 'spotlight' | 'hidden';
 
@@ -111,6 +114,61 @@ export interface StudioSettings {
   autoResetAfterPrep: boolean;
   showGazeHud: boolean;
   experimentalGazeMode?: boolean;
+  micDeviceId?: string;
+  elevenLabsApiKey?: string;
+  elevenLabsVoiceId?: string;
+}
+
+export interface WebcamPipOptions {
+  enabled: boolean;
+  shape: 'circle' | 'rounded' | 'split';
+  corner: 'bottom-left' | 'bottom-right' | 'top-left' | 'top-right';
+  sizeRatio: number; // e.g. 0.18 of viewport width
+}
+
+export interface WordTimestamp {
+  word: string;
+  startMs: number;
+  endMs: number;
+}
+
+export interface AlignedCueTimestamp {
+  cueId: string;
+  timestampMs: number;
+  confidence: number;
+  source: 'tts' | 'gemini_audio' | 'proportional' | 'manual';
+  matchedText?: string;
+}
+
+export interface TTSSynthesisResult {
+  provider: 'elevenlabs' | 'mock';
+  audioBase64?: string;
+  mimeType: string;
+  spokenText: string;
+  durationMs: number;
+  words: WordTimestamp[];
+  cueTimestamps: AlignedCueTimestamp[];
+}
+
+export interface SegmentedReplayStep {
+  index: number;
+  cueId: string;
+  targetStartMs: number;
+  targetEndMs: number;
+  targetDurationMs: number;
+  action: CompiledAction;
+}
+
+export interface RemotionBundleOptions {
+  projectName?: string;
+  fps: 60 | 30;
+  aspectPreset: AspectPreset;
+  springPreset: SpringPreset;
+  cursorStyle: CursorStyle;
+  showClickRipples: boolean;
+  showCaptions: boolean;
+  webcamPip?: WebcamPipOptions;
+  deviceFrame?: 'none' | 'browser' | 'phone' | 'macos';
 }
 
 export interface ExportOptions {
@@ -148,7 +206,7 @@ export interface TeleprompterSyncState {
   micRms: number;
 }
 
-export type TeleprompterCommand = 'fire_next' | 'skip' | 'toggle_pause';
+export type TeleprompterCommand = 'fire_next' | 'skip' | 'toggle_pause' | 'dock';
 
 export interface CuePilotAPI {
   attachWebview(webContentsId: number): Promise<{ ok: boolean; url: string; defaultDemoUrl: string }>;
@@ -196,6 +254,7 @@ export interface CuePilotAPI {
   }): Promise<{ videoPath: string; audioPath?: string }>;
   getSettings(): Promise<StudioSettings>;
   updateSettings(patch: Partial<StudioSettings>): Promise<StudioSettings>;
+  ensureMicrophonePermission(): Promise<{ granted: boolean; status: string }>;
   toggleDetachedTeleprompter(open: boolean): Promise<{ open: boolean }>;
   syncTeleprompterState(state: TeleprompterSyncState): void;
   onTeleprompterState(cb: (state: any) => void): () => void;

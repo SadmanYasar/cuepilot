@@ -28,12 +28,19 @@ function DetachedTeleprompterWindow() {
   const [paused, setPaused] = useState(false);
 
   useEffect(() => {
+    const prevHtmlBg = document.documentElement.style.background;
+    const prevBodyBg = document.body.style.background;
+    document.documentElement.style.background = 'transparent';
+    document.body.style.background = 'transparent';
+
     const off = window.cuepilot?.onTeleprompterState?.((incoming) => {
       if (incoming && Array.isArray(incoming.segments)) {
         setState(incoming);
       }
     });
     return () => {
+      document.documentElement.style.background = prevHtmlBg;
+      document.body.style.background = prevBodyBg;
       off?.();
     };
   }, []);
@@ -71,6 +78,7 @@ export default function App() {
   const executeNextCue = useStudioStore((s) => s.executeNextCue);
   const skipActiveCue = useStudioStore((s) => s.skipActiveCue);
   const toggleTeleprompterPaused = useStudioStore((s) => s.toggleTeleprompterPaused);
+  const setTeleprompterDetached = useStudioStore((s) => s.setTeleprompterDetached);
 
   useEffect(() => {
     if (isTeleprompterHash) return;
@@ -90,6 +98,8 @@ export default function App() {
         skipActiveCue();
       } else if (cmd === 'toggle_pause') {
         toggleTeleprompterPaused();
+      } else if (cmd === 'dock') {
+        setTeleprompterDetached(false);
       }
     });
 
@@ -106,6 +116,7 @@ export default function App() {
     executeNextCue,
     skipActiveCue,
     toggleTeleprompterPaused,
+    setTeleprompterDetached,
   ]);
 
   if (isTeleprompterHash) {

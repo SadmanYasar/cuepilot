@@ -4,6 +4,7 @@ import {
   ChevronUp,
   Plus,
   Trash2,
+  X,
   ZoomIn,
 } from 'lucide-react';
 import type { TimelineEvent, ZoomKeyframe } from '../types/schema';
@@ -60,6 +61,25 @@ export function TimelineEditor({
     }
   }, [hasContent]);
 
+  // Allow deleting the selected zoom keyframe with Delete / Backspace
+  useEffect(() => {
+    if (!selectedKeyframeId) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Backspace' && e.key !== 'Delete') return;
+      const target = e.target as HTMLElement | null;
+      const inEditable =
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.isContentEditable);
+      if (inEditable) return;
+      e.preventDefault();
+      onDeleteKeyframe(selectedKeyframeId);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [selectedKeyframeId, onDeleteKeyframe]);
+
   const effectiveDuration = useMemo(() => {
     const maxKf = keyframes.reduce((m, k) => Math.max(m, k.endMs), 0);
     const maxEv = events.reduce((m, e) => Math.max(m, e.timestampMs), 0);
@@ -87,6 +107,7 @@ export function TimelineEditor({
 
   const handleTrackPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if ((e.target as HTMLElement).closest('[data-kf-handle]')) return;
+    onSelectKeyframe(null);
     e.currentTarget.setPointerCapture(e.pointerId);
     onSeek(pointerToMs(e.clientX), true);
   };
@@ -193,13 +214,30 @@ export function TimelineEditor({
               />
               <button
                 type="button"
+                data-testid="btn-delete-zoom"
                 onClick={() => onDeleteKeyframe(selectedKeyframe.id)}
-                className="p-0.5 rounded hover:bg-red-500/20 text-zinc-400 hover:text-red-300"
-                title="Delete selected zoom"
+                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-red-500/15 hover:bg-red-500/30 text-[10px] font-medium text-red-200 transition-colors"
+                title="Delete selected zoom (Delete / Backspace)"
               >
                 <Trash2 className="w-3 h-3" />
+                Delete
               </button>
             </div>
+          )}
+
+          {expanded && keyframes.length > 0 && (
+            <button
+              type="button"
+              data-testid="btn-clear-zooms"
+              onClick={() => {
+                keyframes.forEach((kf) => onDeleteKeyframe(kf.id));
+                onSelectKeyframe(null);
+              }}
+              className="px-2 py-1 rounded-md text-[11px] text-zinc-400 hover:text-red-300 hover:bg-red-500/10 transition-colors"
+              title="Remove all zoom keyframes"
+            >
+              Clear
+            </button>
           )}
 
           <button
@@ -276,19 +314,28 @@ export function TimelineEditor({
             )}
             {keyframes.map((kf) => {
               const leftPct = (kf.startMs / effectiveDuration) * 100;
-              const widthPct = Math.max(1.8, ((kf.endMs - kf.startMs) / effectiveDuration) * 100);
+              const widthPct = Math.max(2.6, ((kf.endMs - kf.startMs) / effectiveDuration) * 100);
               const isSelected = kf.id === selectedKeyframeId;
               return (
                 <div
                   key={kf.id}
                   data-kf-handle="block"
-                  onPointerDown={(e) => startKfDrag(e, kf, 'move')}
+                  onPointerDown={(e) => {
+                    if (e.button === 2) return;
+                    startKfDrag(e, kf, 'move');
+                  }}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    onDeleteKeyframe(kf.id);
+                  }}
+                  title="Drag to move · Press Delete/Backspace or right-click to remove"
                   style={{ left: `${leftPct}%`, width: `${widthPct}%` }}
                   className={[
-                    'absolute top-1 bottom-1 rounded-md border flex items-center justify-between overflow-hidden cursor-grab active:cursor-grabbing',
+                    'group absolute top-1 bottom-1 rounded-md border flex items-center justify-between overflow-hidden cursor-grab active:cursor-grabbing',
                     isSelected
-                      ? 'bg-indigo-500/30 border-indigo-400'
-                      : 'bg-indigo-500/18 border-indigo-400/35 hover:bg-indigo-500/25',
+                      ? 'z-20 bg-indigo-500/35 border-indigo-300 ring-1 ring-indigo-300/40'
+                      : 'z-10 bg-indigo-500/18 border-indigo-400/35 hover:bg-indigo-500/28',
                   ].join(' ')}
                 >
                   <div
@@ -296,9 +343,31 @@ export function TimelineEditor({
                     onPointerDown={(e) => startKfDrag(e, kf, 'trim-start')}
                     className="w-1.5 h-full cursor-ew-resize bg-white/15 hover:bg-white/40 shrink-0"
                   />
-                  <span className="text-[10px] tabular-nums font-medium text-indigo-100 truncate px-1 pointer-events-none">
+                  <span className="text-[10px] tabular-nums font-medium text-indigo-100 truncate px-1 pointer-events-none flex-1 text-center">
                     {kf.zoomLevel.toFixed(1)}×
                   </span>
+                  <button
+                    type="button"
+                    data-kf-handle="delete"
+                    onPointerDown={(e) => {
+                      e.stopPropagation();
+                      e.preventDefault();
+                    }}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onDeleteKeyframe(kf.id);
+                    }}
+                    className={[
+                      'w-4 h-4 mr-0.5 rounded flex items-center justify-center shrink-0 transition-opacity',
+                      isSelected
+                        ? 'opacity-90 hover:opacity-100 bg-black/40 hover:bg-red-500/80 text-white'
+                        : 'opacity-0 group-hover:opacity-90 bg-black/40 hover:bg-red-500/80 text-white',
+                    ].join(' ')}
+                    aria-label="Delete zoom keyframe"
+                    title="Delete zoom keyframe"
+                  >
+                    <X className="w-2.5 h-2.5" />
+                  </button>
                   <div
                     data-kf-handle="end"
                     onPointerDown={(e) => startKfDrag(e, kf, 'trim-end')}

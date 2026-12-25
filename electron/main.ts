@@ -3,7 +3,18 @@ import fs from 'node:fs';
 import http from 'node:http';
 import net from 'node:net';
 import dotenv from 'dotenv';
-import { app, BrowserWindow, ipcMain, Menu, screen, type MenuItemConstructorOptions } from 'electron';
+import {
+  app,
+  BrowserWindow,
+  dialog,
+  ipcMain,
+  Menu,
+  screen,
+  session,
+  shell,
+  systemPreferences,
+  type MenuItemConstructorOptions,
+} from 'electron';
 import { CDPController } from './cdp-controller';
 import { FFmpegExporter } from './ffmpeg-exporter';
 import { checkForUpdates } from './updater';
@@ -179,6 +190,50 @@ function persistSettingsToDisk(): void {
 
 let mainWindow: BrowserWindow | null = null;
 let teleprompterWindow: BrowserWindow | null = null;
+let lastTeleprompterState: TeleprompterSyncState | null = null;
+let micPromptOpen = false;
+
+async function ensureMicrophonePermission(): Promise<{ granted: boolean; status: string }> {
+  if (process.platform !== 'darwin') {
+    return { granted: true, status: 'granted' };
+  }
+  const status = systemPreferences.getMediaAccessStatus('microphone');
+  if (status === 'granted') {
+    return { granted: true, status };
+  }
+  if (status === 'not-determined') {
+    const granted = await systemPreferences.askForMediaAccess('microphone');
+    return { granted, status: granted ? 'granted' : 'denied' };
+  }
+  // 'denied' or 'restricted': macOS will not re-show the TCC prompt, so guide the user to Settings.
+  if (!micPromptOpen) {
+    micPromptOpen = true;
+    try {
+      const parent = mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined;
+      const opts = {
+        type: 'warning' as const,
+        title: 'Microphone Access Required',
+        message: 'CuePilot does not have permission to use your microphone.',
+        detail:
+          'macOS will not show the permission prompt again after access is denied. Open System Settings → Privacy & Security → Microphone, enable CuePilot (or your terminal/IDE when running from source), then press Record again.',
+        buttons: ['Open System Settings', 'Not Now'],
+        defaultId: 0,
+        cancelId: 1,
+      };
+      const result = parent
+        ? await dialog.showMessageBox(parent, opts)
+        : await dialog.showMessageBox(opts);
+      if (result.response === 0) {
+        void shell.openExternal(
+          'x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone'
+        );
+      }
+    } finally {
+      micPromptOpen = false;
+    }
+  }
+  return { granted: false, status };
+}
 let cdpController: CDPController | null = null;
 const ffmpegExporter = new FFmpegExporter();
 const conductor = new DecisionsConductor(1500);
@@ -241,16 +296,64 @@ function createMainWindow(): BrowserWindow {
   return win;
 }
 
-function createTeleprompterWindow(): BrowserWindow {
+const TELEPROMPTER_BOUNDS_FILE = 'teleprompter-bounds.json';
+
+function loadTeleprompterBounds(): { x?: number; y?: number; width: number; height: number } {
   const display = screen.getPrimaryDisplay();
-  const width = 560;
-  const height = 220;
-  const x = Math.round(display.workArea.x + (display.workArea.width - width) / 2);
-  const y = Math.round(display.workArea.y + 18);
+  const defaultWidth = 560;
+  const defaultHeight = 220;
+  const defaultBounds = {
+    width: defaultWidth,
+    height: defaultHeight,
+    x: Math.round(display.workArea.x + (display.workArea.width - defaultWidth) / 2),
+    y: Math.round(display.workArea.y + 18),
+  };
+
+  try {
+    const filePath = path.join(app.getPath('userData'), TELEPROMPTER_BOUNDS_FILE);
+    if (!fs.existsSync(filePath)) return defaultBounds;
+    const raw = JSON.parse(fs.readFileSync(filePath, 'utf8')) as {
+      x?: number;
+      y?: number;
+      width?: number;
+      height?: number;
+    };
+    const width = Math.max(360, Math.min(1400, Number(raw.width) || defaultWidth));
+    const height = Math.max(120, Math.min(600, Number(raw.height) || defaultHeight));
+    const x = Number.isFinite(raw.x) ? Number(raw.x) : defaultBounds.x;
+    const y = Number.isFinite(raw.y) ? Number(raw.y) : defaultBounds.y;
+
+    // Ensure saved position is still visible on a connected display
+    const onScreen = screen.getAllDisplays().some((d) => {
+      const wa = d.workArea;
+      return x + width > wa.x + 60 && x < wa.x + wa.width - 60 && y >= wa.y - 20 && y < wa.y + wa.height - 40;
+    });
+    return onScreen ? { x, y, width, height } : defaultBounds;
+  } catch {
+    return defaultBounds;
+  }
+}
+
+function saveTeleprompterBounds(win: BrowserWindow): void {
+  try {
+    if (win.isDestroyed()) return;
+    const bounds = win.getBounds();
+    const filePath = path.join(app.getPath('userData'), TELEPROMPTER_BOUNDS_FILE);
+    fs.mkdirSync(path.dirname(filePath), { recursive: true });
+    fs.writeFileSync(filePath, JSON.stringify(bounds, null, 2));
+  } catch {
+    // Ignore persistence errors
+  }
+}
+
+function createTeleprompterWindow(): BrowserWindow {
+  const { x, y, width, height } = loadTeleprompterBounds();
 
   const win = new BrowserWindow({
     width,
     height,
+    minWidth: 360,
+    minHeight: 120,
     x,
     y,
     frame: false,
@@ -268,6 +371,18 @@ function createTeleprompterWindow(): BrowserWindow {
     },
   });
 
+  let saveTimer: NodeJS.Timeout | null = null;
+  const scheduleSave = () => {
+    if (saveTimer) clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => saveTeleprompterBounds(win), 250);
+  };
+  win.on('move', scheduleSave);
+  win.on('resize', scheduleSave);
+  win.on('close', () => {
+    if (saveTimer) clearTimeout(saveTimer);
+    saveTeleprompterBounds(win);
+  });
+
   if (process.platform === 'darwin' || process.platform === 'win32') {
     win.setContentProtection(true);
   }
@@ -282,8 +397,15 @@ function createTeleprompterWindow(): BrowserWindow {
     });
   }
 
+  win.webContents.once('did-finish-load', () => {
+    if (lastTeleprompterState && !win.isDestroyed()) {
+      win.webContents.send('cuepilot:teleprompter-state', lastTeleprompterState);
+    }
+  });
+
   win.on('closed', () => {
     teleprompterWindow = null;
+    sendToMain('cuepilot:teleprompter-command', 'dock');
   });
 
   return win;
@@ -495,6 +617,8 @@ function registerIpcHandlers(): void {
 
   ipcMain.handle('cuepilot:get-settings', async () => ({ ...settings }));
 
+  ipcMain.handle('cuepilot:ensure-microphone-permission', async () => ensureMicrophonePermission());
+
   ipcMain.handle('cuepilot:update-settings', async (_e, patch: Partial<StudioSettings>) => {
     settings = { ...settings, ...patch, cdpPort: activeCdpPort };
     persistSettingsToDisk();
@@ -520,6 +644,7 @@ function registerIpcHandlers(): void {
   });
 
   ipcMain.on('cuepilot:sync-teleprompter-state', (_e, state: TeleprompterSyncState) => {
+    lastTeleprompterState = state;
     if (teleprompterWindow && !teleprompterWindow.isDestroyed()) {
       teleprompterWindow.webContents.send('cuepilot:teleprompter-state', state);
     }
@@ -541,6 +666,42 @@ async function bootstrap(): Promise<void> {
 
   await app.whenReady();
   loadPersistedSettings();
+
+  // Grant microphone/media permissions for CuePilot's local renderer & guide users to OS Settings when denied.
+  const ALLOWED_PERMISSIONS = new Set(['media', 'audioCapture', 'videoCapture', 'display-capture', 'clipboard-read', 'clipboard-sanitized-write']);
+  session.defaultSession.setPermissionCheckHandler((_webContents, permission) =>
+    ALLOWED_PERMISSIONS.has(permission)
+  );
+  session.defaultSession.setPermissionRequestHandler(async (_webContents, permission, callback, details) => {
+    if (!ALLOWED_PERMISSIONS.has(permission)) {
+      callback(false);
+      return;
+    }
+    if (process.platform === 'darwin' && permission === 'media') {
+      const mediaTypes =
+        'mediaTypes' in details && Array.isArray(details.mediaTypes) ? details.mediaTypes : ['audio'];
+      try {
+        let granted = true;
+        if (mediaTypes.includes('audio')) {
+          const micRes = await ensureMicrophonePermission();
+          granted = micRes.granted;
+        }
+        if (granted && mediaTypes.includes('video')) {
+          const camStatus = systemPreferences.getMediaAccessStatus('camera');
+          granted =
+            camStatus === 'granted' ||
+            (camStatus === 'not-determined' && (await systemPreferences.askForMediaAccess('camera')));
+        }
+        callback(granted);
+        return;
+      } catch (err) {
+        console.warn('[cuepilot] Failed to request macOS media access:', err);
+        callback(false);
+        return;
+      }
+    }
+    callback(true);
+  });
 
   const menuTemplate: MenuItemConstructorOptions[] = [
     ...(process.platform === 'darwin'
