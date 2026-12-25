@@ -56,6 +56,8 @@ interface ActiveSession {
   fps: number;
   frameCount: number;
   stderrBuf: string;
+  exited: boolean;
+  exitCode: number | null;
   exitPromise: Promise<number>;
 }
 
@@ -76,9 +78,12 @@ export class FFmpegExporter {
 
     let audioTempPath: string | undefined;
     if (opts.audioWebmBase64) {
-      const cleaned = opts.audioWebmBase64.replace(/^data:audio\/[^;]+;base64,/, '');
-      audioTempPath = path.join(os.tmpdir(), `cuepilot-audio-${sessionId}.webm`);
-      fs.writeFileSync(audioTempPath, Buffer.from(cleaned, 'base64'));
+      const cleaned = opts.audioWebmBase64.replace(/^data:audio\/[^;]+;base64,/, '').trim();
+      const audioBuf = cleaned ? Buffer.from(cleaned, 'base64') : Buffer.alloc(0);
+      if (audioBuf.byteLength > 128) {
+        audioTempPath = path.join(os.tmpdir(), `cuepilot-audio-${sessionId}.webm`);
+        fs.writeFileSync(audioTempPath, audioBuf);
+      }
     }
 
     const fps = opts.fps === 30 ? 30 : 60;
@@ -97,11 +102,15 @@ export class FFmpegExporter {
       'pipe:0',
     ];
 
-    if (audioTempPath && fs.existsSync(audioTempPath)) {
+    const hasAudio = Boolean(audioTempPath && fs.existsSync(audioTempPath));
+    if (hasAudio && audioTempPath) {
       args.push('-i', audioTempPath);
     }
 
     args.push(
+      '-map',
+      '0:v:0',
+      ...(hasAudio ? ['-map', '1:a:0?'] : []),
       '-vf',
       `scale=${width}:${height}:flags=lanczos`,
       '-c:v',
@@ -116,7 +125,7 @@ export class FFmpegExporter {
       String(fps)
     );
 
-    if (audioTempPath && fs.existsSync(audioTempPath)) {
+    if (hasAudio) {
       args.push('-c:a', 'aac', '-b:a', '192k', '-shortest');
     }
 
@@ -131,11 +140,25 @@ export class FFmpegExporter {
       fps,
       frameCount: 0,
       stderrBuf: '',
+      exited: false,
+      exitCode: null,
       exitPromise: new Promise<number>((resolve, reject) => {
-        proc.on('error', reject);
-        proc.on('close', (code) => resolve(code ?? 0));
+        proc.on('error', (err) => {
+          session.exited = true;
+          reject(err);
+        });
+        proc.on('close', (code) => {
+          session.exited = true;
+          session.exitCode = code ?? 0;
+          resolve(code ?? 0);
+        });
       }),
     };
+
+    // Prevent unhandled 'error' events on broken stdin pipe from masking FFmpeg stderr.
+    proc.stdin.on('error', () => {
+      // Handled explicitly in writeFrame / finishSession using stderrBuf
+    });
 
     proc.stderr.on('data', (chunk: Buffer) => {
       session.stderrBuf += chunk.toString();
@@ -153,27 +176,48 @@ export class FFmpegExporter {
     if (!session) {
       throw new Error(`Export session not found: ${sessionId}`);
     }
-    const buf = Buffer.from(
-      jpegOrRawBuffer.buffer,
-      jpegOrRawBuffer.byteOffset,
-      jpegOrRawBuffer.byteLength
-    );
+    if (session.exited || session.proc.stdin.destroyed) {
+      const detail = session.stderrBuf.trim().slice(-600);
+      throw new Error(
+        detail
+          ? `FFmpeg exited early (code ${session.exitCode ?? 'unknown'}): ${detail}`
+          : `FFmpeg exited early (code ${session.exitCode ?? 'unknown'}) before frame ${session.frameCount + 1}`
+      );
+    }
+
+    const buf = Buffer.isBuffer(jpegOrRawBuffer)
+      ? jpegOrRawBuffer
+      : Buffer.from(
+          jpegOrRawBuffer.buffer,
+          jpegOrRawBuffer.byteOffset,
+          jpegOrRawBuffer.byteLength
+        );
+    if (buf.byteLength === 0) {
+      throw new Error(`Empty frame buffer received at frame ${session.frameCount + 1}`);
+    }
     session.frameCount += 1;
 
-    const ok = session.proc.stdin.write(buf);
-    if (!ok) {
-      await new Promise<void>((resolve, reject) => {
-        const onDrain = () => {
-          session.proc.stdin.off('error', onError);
-          resolve();
-        };
-        const onError = (err: Error) => {
-          session.proc.stdin.off('drain', onDrain);
-          reject(err);
-        };
-        session.proc.stdin.once('drain', onDrain);
-        session.proc.stdin.once('error', onError);
-      });
+    try {
+      const ok = session.proc.stdin.write(buf);
+      if (!ok) {
+        await new Promise<void>((resolve, reject) => {
+          const onDrain = () => {
+            session.proc.stdin.off('error', onError);
+            resolve();
+          };
+          const onError = (err: Error) => {
+            session.proc.stdin.off('drain', onDrain);
+            reject(err);
+          };
+          session.proc.stdin.once('drain', onDrain);
+          session.proc.stdin.once('error', onError);
+        });
+      }
+    } catch (err) {
+      await new Promise((resolve) => setTimeout(resolve, 60));
+      const detail = session.stderrBuf.trim().slice(-600);
+      const msg = err instanceof Error ? err.message : String(err);
+      throw new Error(detail ? `FFmpeg export failed: ${detail}` : `FFmpeg write failed: ${msg}`);
     }
   }
 
