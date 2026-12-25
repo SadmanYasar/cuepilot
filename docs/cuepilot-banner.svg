@@ -13,11 +13,15 @@
       <stop offset="0%" stop-color="#10B981" stop-opacity="0.16"/>
       <stop offset="100%" stop-color="#10B981" stop-opacity="0"/>
     </radialGradient>
-    <linearGradient id="iconGrad" x1="0" y1="0" x2="88" y2="88" gradientUnits="userSpaceOnUse">
+    <linearGradient id="iconGrad" x1="8" y1="6" x2="80" y2="82" gradientUnits="userSpaceOnUse">
       <stop offset="0%" stop-color="#818CF8"/>
-      <stop offset="55%" stop-color="#6366F1"/>
-      <stop offset="100%" stop-color="#4338CA"/>
+      <stop offset="52%" stop-color="#4F46E5"/>
+      <stop offset="100%" stop-color="#2E2A72"/>
     </linearGradient>
+    <radialGradient id="iconDotGlow" cx="72%" cy="28%" r="36%">
+      <stop offset="0%" stop-color="#34D399" stop-opacity="0.72"/>
+      <stop offset="100%" stop-color="#34D399" stop-opacity="0"/>
+    </radialGradient>
     <linearGradient id="bezierStroke" x1="650" y1="220" x2="1060" y2="95" gradientUnits="userSpaceOnUse">
       <stop offset="0%" stop-color="#6366F1" stop-opacity="0.15"/>
       <stop offset="60%" stop-color="#818CF8" stop-opacity="0.85"/>
@@ -42,12 +46,14 @@
 
   <!-- Left Brand Mark + Typography -->
   <g transform="translate(88, 108)">
-    <!-- App Icon -->
+    <!-- App Icon (matches build/icon.png & favicon.svg) -->
     <rect width="88" height="88" rx="22" fill="url(#iconGrad)"/>
+    <rect width="88" height="88" rx="22" fill="url(#iconDotGlow)"/>
     <rect x="1" y="1" width="86" height="86" rx="21" stroke="rgba(255,255,255,0.28)" stroke-width="1.5"/>
-    <!-- Play / Cursor glyph inside icon -->
-    <path d="M31 24L64 43.5L46.5 48.2L40.5 64.5L31 24Z" fill="#FFFFFF" stroke="#1E1B4B" stroke-width="2" stroke-linejoin="round"/>
-    <circle cx="62" cy="26" r="5" fill="#34D399"/>
+    <!-- Cursor glyph inside icon -->
+    <path d="M27.5 21.3L65.3 42.6L45.6 49.2L39.2 68.1L27.5 21.3Z" fill="#FFFFFF"/>
+    <!-- Ringed emerald live dot -->
+    <circle cx="61.2" cy="26.8" r="6.9" fill="#2AD198" stroke="#FFFFFF" stroke-width="2.4"/>
 
     <!-- Title -->
     <text x="114" y="42" fill="#FAFAFA" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Inter', sans-serif" font-size="46" font-weight="700" letter-spacing="-1.4">CuePilot</text>

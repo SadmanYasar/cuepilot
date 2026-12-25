@@ -1,6 +1,7 @@
 'use client';
 import React, { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { CuePilotLogo } from '@/components/CuePilotLogo';
 import {
   CheckCircle2,
   Circle,
@@ -110,7 +111,7 @@ export function CuePilotPreview() {
             <span className="w-2.5 h-2.5 rounded-full bg-[#28c840]" />
           </div>
           <div className="hidden sm:flex items-center gap-1.5 ml-2">
-            <span className="w-1.5 h-1.5 rounded-full bg-indigo-400" />
+            <CuePilotLogo size={16} className="shrink-0" />
             <span className="text-[11px] font-semibold tracking-[-0.01em] text-zinc-100">
               CuePilot
             </span>
