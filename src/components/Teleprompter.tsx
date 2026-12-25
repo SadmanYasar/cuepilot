@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
   ExternalLink,
@@ -48,6 +48,41 @@ export function Teleprompter({
 }: TeleprompterProps) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const activeRef = useRef<HTMLSpanElement | null>(null);
+  const resizeDragRef = useRef<{ startY: number; startHeight: number } | null>(null);
+  const [dockedHeight, setDockedHeight] = useState<number>(() => {
+    try {
+      const saved = Number(window.localStorage.getItem('cuepilot.teleprompterHeight.v1'));
+      return Number.isFinite(saved) && saved >= 96 && saved <= 360 ? saved : 126;
+    } catch {
+      return 126;
+    }
+  });
+
+  const handleResizePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (detached) return;
+    e.preventDefault();
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+    resizeDragRef.current = { startY: e.clientY, startHeight: dockedHeight };
+  };
+
+  const handleResizePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!resizeDragRef.current) return;
+    const next = Math.max(
+      96,
+      Math.min(360, resizeDragRef.current.startHeight + (e.clientY - resizeDragRef.current.startY)),
+    );
+    setDockedHeight(next);
+  };
+
+  const handleResizePointerUp = () => {
+    if (!resizeDragRef.current) return;
+    resizeDragRef.current = null;
+    try {
+      window.localStorage.setItem('cuepilot.teleprompterHeight.v1', String(Math.round(dockedHeight)));
+    } catch {
+      // ignore storage errors
+    }
+  };
 
   const completedSet = useMemo(() => new Set(completedCueIds), [completedCueIds]);
   const cueMap = useMemo(() => new Map(cues.map((c) => [c.id, c])), [cues]);
@@ -122,9 +157,10 @@ export function Teleprompter({
   return (
     <div
       data-testid="teleprompter"
+      style={detached ? undefined : { height: `${dockedHeight}px` }}
       className={[
         'w-full backdrop-blur-2xl bg-[#141418]/88 border border-white/[0.08] rounded-xl overflow-hidden flex flex-col select-none',
-        detached ? 'h-full shadow-2xl shadow-black/60' : 'max-h-[126px]',
+        detached ? 'h-full shadow-2xl shadow-black/60' : '',
       ].join(' ')}
     >
       {/* Calm top toolbar */}
@@ -266,7 +302,7 @@ export function Teleprompter({
       </div>
 
       {/* Subtle footer only when floating */}
-      {detached && (
+      {detached ? (
         <div className="px-3.5 py-1.5 border-t border-white/[0.06] flex items-center justify-between text-[10px] text-zinc-500">
           <span>⌘↵ Next Beat · ⌘→ Skip · ⌘P {paused ? 'Resume' : 'Pause'}</span>
           <div className="flex items-center gap-2 app-no-drag">
@@ -282,6 +318,18 @@ export function Teleprompter({
               aria-label="Teleprompter scroll speed"
             />
           </div>
+        </div>
+      ) : (
+        <div
+          data-testid="teleprompter-resize-handle"
+          onPointerDown={handleResizePointerDown}
+          onPointerMove={handleResizePointerMove}
+          onPointerUp={handleResizePointerUp}
+          onPointerCancel={handleResizePointerUp}
+          title="Drag to resize teleprompter height"
+          className="h-2 shrink-0 flex items-center justify-center cursor-ns-resize bg-black/25 hover:bg-indigo-500/20 transition-colors"
+        >
+          <span className="w-8 h-0.5 rounded-full bg-white/20" />
         </div>
       )}
     </div>

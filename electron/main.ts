@@ -241,16 +241,64 @@ function createMainWindow(): BrowserWindow {
   return win;
 }
 
-function createTeleprompterWindow(): BrowserWindow {
+const TELEPROMPTER_BOUNDS_FILE = 'teleprompter-bounds.json';
+
+function loadTeleprompterBounds(): { x?: number; y?: number; width: number; height: number } {
   const display = screen.getPrimaryDisplay();
-  const width = 560;
-  const height = 220;
-  const x = Math.round(display.workArea.x + (display.workArea.width - width) / 2);
-  const y = Math.round(display.workArea.y + 18);
+  const defaultWidth = 560;
+  const defaultHeight = 220;
+  const defaultBounds = {
+    width: defaultWidth,
+    height: defaultHeight,
+    x: Math.round(display.workArea.x + (display.workArea.width - defaultWidth) / 2),
+    y: Math.round(display.workArea.y + 18),
+  };
+
+  try {
+    const filePath = path.join(app.getPath('userData'), TELEPROMPTER_BOUNDS_FILE);
+    if (!fs.existsSync(filePath)) return defaultBounds;
+    const raw = JSON.parse(fs.readFileSync(filePath, 'utf8')) as {
+      x?: number;
+      y?: number;
+      width?: number;
+      height?: number;
+    };
+    const width = Math.max(360, Math.min(1400, Number(raw.width) || defaultWidth));
+    const height = Math.max(120, Math.min(600, Number(raw.height) || defaultHeight));
+    const x = Number.isFinite(raw.x) ? Number(raw.x) : defaultBounds.x;
+    const y = Number.isFinite(raw.y) ? Number(raw.y) : defaultBounds.y;
+
+    // Ensure saved position is still visible on a connected display
+    const onScreen = screen.getAllDisplays().some((d) => {
+      const wa = d.workArea;
+      return x + width > wa.x + 60 && x < wa.x + wa.width - 60 && y >= wa.y - 20 && y < wa.y + wa.height - 40;
+    });
+    return onScreen ? { x, y, width, height } : defaultBounds;
+  } catch {
+    return defaultBounds;
+  }
+}
+
+function saveTeleprompterBounds(win: BrowserWindow): void {
+  try {
+    if (win.isDestroyed()) return;
+    const bounds = win.getBounds();
+    const filePath = path.join(app.getPath('userData'), TELEPROMPTER_BOUNDS_FILE);
+    fs.mkdirSync(path.dirname(filePath), { recursive: true });
+    fs.writeFileSync(filePath, JSON.stringify(bounds, null, 2));
+  } catch {
+    // Ignore persistence errors
+  }
+}
+
+function createTeleprompterWindow(): BrowserWindow {
+  const { x, y, width, height } = loadTeleprompterBounds();
 
   const win = new BrowserWindow({
     width,
     height,
+    minWidth: 360,
+    minHeight: 120,
     x,
     y,
     frame: false,
@@ -266,6 +314,18 @@ function createTeleprompterWindow(): BrowserWindow {
       nodeIntegration: false,
       sandbox: false,
     },
+  });
+
+  let saveTimer: NodeJS.Timeout | null = null;
+  const scheduleSave = () => {
+    if (saveTimer) clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => saveTeleprompterBounds(win), 250);
+  };
+  win.on('move', scheduleSave);
+  win.on('resize', scheduleSave);
+  win.on('close', () => {
+    if (saveTimer) clearTimeout(saveTimer);
+    saveTeleprompterBounds(win);
   });
 
   if (process.platform === 'darwin' || process.platform === 'win32') {
