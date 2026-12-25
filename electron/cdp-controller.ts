@@ -2,6 +2,133 @@ import { webContents, type WebContents } from 'electron';
 import { chromium, type Browser, type Page } from 'playwright-core';
 import type { BoundingBox, GazeCandidate } from '../src/types/schema';
 
+/**
+ * Playwright's connectOverCDP filters out CDP targets with type === "webview".
+ * This adapter implements the subset of the Playwright Page API used by CuePilot
+ * directly on Electron's WebContents so <webview> targets always work reliably.
+ */
+function createWebContentsPageAdapter(wc: WebContents): Page {
+  const evalInGuest = async (fnOrExpr: unknown, arg?: unknown): Promise<any> => {
+    if (typeof fnOrExpr === 'string') {
+      return wc.executeJavaScript(fnOrExpr, true);
+    }
+    if (typeof fnOrExpr === 'function') {
+      const fnSource = fnOrExpr.toString();
+      const serializedArg = arg === undefined ? 'undefined' : JSON.stringify(arg);
+      return wc.executeJavaScript(`(${fnSource})(${serializedArg})`, true);
+    }
+    return undefined;
+  };
+
+  const makeLocator = (selector: string): any => {
+    const loc: any = {
+      first: () => loc,
+      boundingBox: async (): Promise<BoundingBox | null> => {
+        return evalInGuest((sel: string) => {
+          const el = document.querySelector(sel);
+          if (!el) return null;
+          const r = el.getBoundingClientRect();
+          if (r.width <= 0 || r.height <= 0) return null;
+          return { x: r.x, y: r.y, width: r.width, height: r.height };
+        }, selector);
+      },
+      click: async () => {
+        const box = await loc.boundingBox();
+        if (box) {
+          const cx = Math.round(box.x + box.width / 2);
+          const cy = Math.round(box.y + box.height / 2);
+          wc.sendInputEvent({ type: 'mouseMove', x: cx, y: cy });
+          wc.sendInputEvent({ type: 'mouseDown', x: cx, y: cy, button: 'left', clickCount: 1 });
+          wc.sendInputEvent({ type: 'mouseUp', x: cx, y: cy, button: 'left', clickCount: 1 });
+        } else {
+          await evalInGuest((sel: string) => {
+            const el = document.querySelector(sel) as HTMLElement | null;
+            el?.click?.();
+          }, selector);
+        }
+      },
+      fill: async (value: string) => {
+        await evalInGuest(
+          ({ sel, val }: { sel: string; val: string }) => {
+            const el = document.querySelector(sel) as HTMLInputElement | HTMLTextAreaElement | null;
+            if (!el) return;
+            el.focus();
+            el.value = val;
+            el.dispatchEvent(new Event('input', { bubbles: true }));
+            el.dispatchEvent(new Event('change', { bubbles: true }));
+          },
+          { sel: selector, val: value }
+        );
+      },
+    };
+    return loc;
+  };
+
+  let lastX = 0;
+  let lastY = 0;
+
+  const adapter = {
+    isClosed: () => wc.isDestroyed(),
+    url: () => (wc.isDestroyed() ? '' : wc.getURL()),
+    goto: async (url: string) => {
+      await wc.loadURL(url);
+      return null;
+    },
+    reload: async () => {
+      wc.reload();
+      return null;
+    },
+    evaluate: evalInGuest,
+    screenshot: async (opts?: { type?: 'png' | 'jpeg'; quality?: number }) => {
+      const img = await wc.capturePage();
+      if (opts?.type === 'jpeg') {
+        return img.toJPEG(opts.quality ?? 80);
+      }
+      return img.toPNG();
+    },
+    locator: (selector: string) => makeLocator(selector),
+    mouse: {
+      move: async (x: number, y: number) => {
+        lastX = Math.round(x);
+        lastY = Math.round(y);
+        wc.sendInputEvent({ type: 'mouseMove', x: lastX, y: lastY });
+      },
+      down: async () => {
+        wc.sendInputEvent({ type: 'mouseDown', x: lastX, y: lastY, button: 'left', clickCount: 1 });
+      },
+      up: async () => {
+        wc.sendInputEvent({ type: 'mouseUp', x: lastX, y: lastY, button: 'left', clickCount: 1 });
+      },
+      click: async (x: number, y: number) => {
+        lastX = Math.round(x);
+        lastY = Math.round(y);
+        wc.sendInputEvent({ type: 'mouseMove', x: lastX, y: lastY });
+        wc.sendInputEvent({ type: 'mouseDown', x: lastX, y: lastY, button: 'left', clickCount: 1 });
+        wc.sendInputEvent({ type: 'mouseUp', x: lastX, y: lastY, button: 'left', clickCount: 1 });
+      },
+      wheel: async (deltaX: number, deltaY: number) => {
+        wc.sendInputEvent({
+          type: 'mouseWheel',
+          x: lastX,
+          y: lastY,
+          deltaX: -Math.round(deltaX),
+          deltaY: -Math.round(deltaY),
+        });
+      },
+    },
+    keyboard: {
+      type: async (text: string) => {
+        await wc.insertText(text);
+      },
+      insertText: async (text: string) => {
+        await wc.insertText(text);
+      },
+    },
+  };
+
+  return adapter as unknown as Page;
+}
+
 export class CDPController {
   private cdpPort: number;
   private browser: Browser | null = null;
@@ -158,9 +285,11 @@ export class CDPController {
       return retried;
     }
 
-    throw new Error(
-      `Could not locate tagged guest webview via CDP on port ${this.cdpPort}. Ensure the webview finished loading.`
-    );
+    // Electron exposes <webview> targets with CDP type "webview", which Playwright filters out of
+    // ctx.pages(). Fall back to a direct WebContents Page adapter so all actions work reliably.
+    const adapter = createWebContentsPageAdapter(wc);
+    this.guestPage = adapter;
+    return adapter;
   }
 
   public async navigate(url: string): Promise<{ ok: boolean; url: string }> {
