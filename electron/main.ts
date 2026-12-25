@@ -6,10 +6,12 @@ import dotenv from 'dotenv';
 import {
   app,
   BrowserWindow,
+  dialog,
   ipcMain,
   Menu,
   screen,
   session,
+  shell,
   systemPreferences,
   type MenuItemConstructorOptions,
 } from 'electron';
@@ -620,8 +622,9 @@ async function bootstrap(): Promise<void> {
   await app.whenReady();
   loadPersistedSettings();
 
-  // Grant microphone/media permissions for CuePilot's local renderer & ask macOS TCC when needed.
+  // Grant microphone/media permissions for CuePilot's local renderer & guide users to OS Settings when denied.
   const ALLOWED_PERMISSIONS = new Set(['media', 'audioCapture', 'videoCapture', 'display-capture', 'clipboard-read', 'clipboard-sanitized-write']);
+  let micPromptOpen = false;
   session.defaultSession.setPermissionCheckHandler((_webContents, permission) =>
     ALLOWED_PERMISSIONS.has(permission)
   );
@@ -637,13 +640,43 @@ async function bootstrap(): Promise<void> {
         let granted = true;
         if (mediaTypes.includes('audio')) {
           const status = systemPreferences.getMediaAccessStatus('microphone');
-          granted =
-            status === 'granted' || (await systemPreferences.askForMediaAccess('microphone'));
+          if (status === 'granted') {
+            granted = true;
+          } else if (status === 'not-determined') {
+            granted = await systemPreferences.askForMediaAccess('microphone');
+          } else {
+            // 'denied' or 'restricted': macOS will not re-show the TCC dialog, so guide the user directly.
+            granted = false;
+            if (!micPromptOpen) {
+              micPromptOpen = true;
+              const parent = mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined;
+              const opts = {
+                type: 'warning' as const,
+                title: 'Microphone Access Required',
+                message: 'CuePilot does not have permission to use your microphone.',
+                detail:
+                  'macOS will not show the permission prompt again after access is denied. Open System Settings → Privacy & Security → Microphone, enable CuePilot (or your terminal/IDE when running from source), then press Record again.',
+                buttons: ['Open System Settings', 'Not Now'],
+                defaultId: 0,
+                cancelId: 1,
+              };
+              const result = parent
+                ? await dialog.showMessageBox(parent, opts)
+                : await dialog.showMessageBox(opts);
+              micPromptOpen = false;
+              if (result.response === 0) {
+                void shell.openExternal(
+                  'x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone'
+                );
+              }
+            }
+          }
         }
         if (granted && mediaTypes.includes('video')) {
           const camStatus = systemPreferences.getMediaAccessStatus('camera');
           granted =
-            camStatus === 'granted' || (await systemPreferences.askForMediaAccess('camera'));
+            camStatus === 'granted' ||
+            (camStatus === 'not-determined' && (await systemPreferences.askForMediaAccess('camera')));
         }
         callback(granted);
         return;
