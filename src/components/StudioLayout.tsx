@@ -18,6 +18,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { useStudioStore } from '../store/studio-store';
+import { CuePilotLogo } from './CuePilotLogo';
 import { evaluateSpringCamera } from '../core/motion-engine';
 import { GazeTracker, shouldSuspendGaze } from '../core/gaze-tracker';
 import { LiveAudioMonitor } from '../core/live-audio-monitor';
@@ -591,7 +592,7 @@ export function StudioLayout() {
         {/* Left: Calm wordmark + neutral segmented control */}
         <div className="flex items-center gap-3.5 shrink-0">
           <div className="flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-indigo-500" aria-hidden="true" />
+            <CuePilotLogo size={18} className="shrink-0" />
             <span className="text-[13px] font-semibold tracking-[-0.015em] text-zinc-100">
               CuePilot
             </span>
