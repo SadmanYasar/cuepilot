@@ -88,6 +88,8 @@ const api: CuePilotAPI = {
 
   getSettings: () => ipcRenderer.invoke('cuepilot:get-settings'),
 
+  ensureMicrophonePermission: () => ipcRenderer.invoke('cuepilot:ensure-microphone-permission'),
+
   updateSettings: (patch: Partial<StudioSettings>) =>
     ipcRenderer.invoke('cuepilot:update-settings', patch),
 

@@ -66,6 +66,8 @@ export interface LiveAudioMonitorOptions {
   trailingGraceMs?: number;
   /** Optional pre-opened MediaStream (if provided, caller retains track ownership). */
   stream?: MediaStream;
+  /** Optional audio input deviceId (from navigator.mediaDevices.enumerateDevices). */
+  deviceId?: string;
 }
 
 /**
@@ -77,6 +79,7 @@ export class LiveAudioMonitor {
   private readonly callbacks: LiveAudioMonitorCallbacks;
   private readonly voiceThreshold: number;
   private readonly trailingGraceMs: number;
+  private readonly deviceId?: string;
   private readonly buffer = new RollingAudioBuffer();
 
   private audioCtx: AudioContext | null = null;
@@ -92,6 +95,7 @@ export class LiveAudioMonitor {
     this.callbacks = callbacks;
     this.voiceThreshold = opts?.voiceThreshold ?? 0.015;
     this.trailingGraceMs = opts?.trailingGraceMs ?? 1200;
+    this.deviceId = opts?.deviceId;
     if (opts?.stream) {
       this.stream = opts.stream;
       this.ownsStream = false;
@@ -136,14 +140,25 @@ export class LiveAudioMonitor {
         if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
           throw new Error('Microphone API unavailable');
         }
-        this.stream = await navigator.mediaDevices.getUserMedia({
-          audio: {
-            echoCancellation: true,
-            noiseSuppression: true,
-            autoGainControl: true,
-          },
-          video: false,
-        });
+        const baseAudio: MediaTrackConstraints = {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        };
+        try {
+          this.stream = await navigator.mediaDevices.getUserMedia({
+            audio: this.deviceId ? { ...baseAudio, deviceId: { exact: this.deviceId } } : baseAudio,
+            video: false,
+          });
+        } catch (err) {
+          const name = err instanceof Error ? err.name : '';
+          if (this.deviceId && (name === 'OverconstrainedError' || name === 'NotFoundError')) {
+            // Selected microphone was disconnected; fall back to system default.
+            this.stream = await navigator.mediaDevices.getUserMedia({ audio: baseAudio, video: false });
+          } else {
+            throw err;
+          }
+        }
         this.ownsStream = true;
       }
 

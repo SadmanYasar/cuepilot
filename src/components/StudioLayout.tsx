@@ -323,21 +323,24 @@ export function StudioLayout() {
       return;
     }
 
-    const monitor = new LiveAudioMonitor({
-      onRms: (rms) => setMicRms(rms),
-      onChunk: (wavBase64) => {
-        const liveSettings = useStudioStore.getState().settings;
-        if (!liveSettings.simulationMode && liveSettings.geminiApiKey) {
-          void evaluateLiveAudio(wavBase64);
-        }
+    const monitor = new LiveAudioMonitor(
+      {
+        onRms: (rms) => setMicRms(rms),
+        onChunk: (wavBase64) => {
+          const liveSettings = useStudioStore.getState().settings;
+          if (!liveSettings.simulationMode && liveSettings.geminiApiKey) {
+            void evaluateLiveAudio(wavBase64);
+          }
+        },
+        onError: (err) => {
+          showToast(
+            `Microphone unavailable: ${err.message}. Use Try Voice Cue or check macOS Mic permissions.`,
+            'warning',
+          );
+        },
       },
-      onError: (err) => {
-        showToast(
-          `Microphone unavailable: ${err.message}. Use Try Voice Cue or check macOS Mic permissions.`,
-          'warning',
-        );
-      },
-    });
+      { deviceId: settings.micDeviceId },
+    );
     liveAudioRef.current = monitor;
     void monitor.start();
 
@@ -345,7 +348,7 @@ export function StudioLayout() {
       monitor.stop();
       liveAudioRef.current = null;
     };
-  }, [isRecording, setMicRms, evaluateLiveAudio, showToast]);
+  }, [isRecording, settings.micDeviceId, setMicRms, evaluateLiveAudio, showToast]);
 
   // Enforce strict gaze suspension rule & manage GazeTracker / candidate polling
   const experimentalGazeEnabled = Boolean(settings.experimentalGazeMode);
@@ -477,6 +480,19 @@ export function StudioLayout() {
         showToast('Recording stopped', 'warning');
       }
       return;
+    }
+
+    // Check microphone permission BEFORE starting recording so the recorder never sits running while the user toggles OS settings.
+    if (window.cuepilot?.ensureMicrophonePermission) {
+      try {
+        const perm = await window.cuepilot.ensureMicrophonePermission();
+        if (!perm.granted) {
+          showToast('Enable microphone permission in System Settings, then press Record again.', 'warning');
+          return;
+        }
+      } catch {
+        // Fall through if IPC unavailable
+      }
     }
 
     const startMs = Date.now();

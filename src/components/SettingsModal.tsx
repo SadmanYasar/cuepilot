@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Eye, EyeOff, KeyRound, Save, SlidersHorizontal, X } from 'lucide-react';
+import { Eye, EyeOff, KeyRound, Mic, Save, SlidersHorizontal, X } from 'lucide-react';
 import { useStudioStore } from '../store/studio-store';
 import type { StudioSettings } from '../types/schema';
 
@@ -12,11 +12,27 @@ export function SettingsModal() {
 
   const [draft, setDraft] = useState<StudioSettings>(settings);
   const [showKey, setShowKey] = useState(false);
+  const [micDevices, setMicDevices] = useState<MediaDeviceInfo[]>([]);
 
   useEffect(() => {
-    if (open) {
-      setDraft(settings);
-    }
+    if (!open) return;
+    setDraft(settings);
+
+    const loadMics = async () => {
+      if (typeof navigator === 'undefined' || !navigator.mediaDevices?.enumerateDevices) return;
+      try {
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        setMicDevices(devices.filter((d) => d.kind === 'audioinput'));
+      } catch {
+        setMicDevices([]);
+      }
+    };
+
+    void loadMics();
+    navigator.mediaDevices?.addEventListener?.('devicechange', loadMics);
+    return () => {
+      navigator.mediaDevices?.removeEventListener?.('devicechange', loadMics);
+    };
   }, [open, settings]);
 
   if (!open) return null;
@@ -32,6 +48,7 @@ export function SettingsModal() {
       autoResetAfterPrep: draft.autoResetAfterPrep,
       showGazeHud: draft.showGazeHud,
       experimentalGazeMode: Boolean(draft.experimentalGazeMode),
+      micDeviceId: draft.micDeviceId || '',
     });
     showToast('Studio settings saved', 'success');
     setOpen(false);
@@ -119,6 +136,32 @@ export function SettingsModal() {
               />
             </label>
           </div>
+
+          {/* Microphone selector */}
+          <label className="block space-y-1.5">
+            <span className="flex items-center gap-1.5 text-xs font-medium text-zinc-300">
+              <Mic className="w-3.5 h-3.5 text-indigo-400" />
+              Microphone Input
+            </span>
+            <select
+              data-testid="select-microphone"
+              value={draft.micDeviceId || ''}
+              onChange={(e) => setDraft({ ...draft, micDeviceId: e.target.value })}
+              className="w-full px-3 py-2 rounded-lg bg-[#18181b] border border-white/[0.1] focus:border-indigo-500/60 focus:outline-none text-xs text-zinc-100"
+            >
+              <option value="">System Default</option>
+              {micDevices.map((d, idx) => (
+                <option key={d.deviceId || idx} value={d.deviceId}>
+                  {d.label || `Microphone ${idx + 1}`}
+                </option>
+              ))}
+            </select>
+            <p className="text-[11px] text-zinc-500">
+              {micDevices.some((d) => d.label)
+                ? 'Choose which microphone CuePilot listens to during recording.'
+                : 'Grant microphone access once to see full device names.'}
+            </p>
+          </label>
 
           {/* Confidence threshold */}
           <div className="space-y-1.5">

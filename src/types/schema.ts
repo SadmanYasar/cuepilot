@@ -114,6 +114,7 @@ export interface StudioSettings {
   autoResetAfterPrep: boolean;
   showGazeHud: boolean;
   experimentalGazeMode?: boolean;
+  micDeviceId?: string;
   elevenLabsApiKey?: string;
   elevenLabsVoiceId?: string;
 }
@@ -253,6 +254,7 @@ export interface CuePilotAPI {
   }): Promise<{ videoPath: string; audioPath?: string }>;
   getSettings(): Promise<StudioSettings>;
   updateSettings(patch: Partial<StudioSettings>): Promise<StudioSettings>;
+  ensureMicrophonePermission(): Promise<{ granted: boolean; status: string }>;
   toggleDetachedTeleprompter(open: boolean): Promise<{ open: boolean }>;
   syncTeleprompterState(state: TeleprompterSyncState): void;
   onTeleprompterState(cb: (state: any) => void): () => void;
