@@ -98,34 +98,64 @@ export class CDPController {
       this.browser = await chromium.connectOverCDP(endpoint);
     }
 
-    const contexts = this.browser.contexts();
-    let fallbackGuest: Page | null = null;
-    for (const ctx of contexts) {
-      for (const page of ctx.pages()) {
-        if (page.isClosed()) continue;
-        try {
-          const match = await page.evaluate((tag) => {
-            const w = window as unknown as Record<string, unknown>;
-            if (w.__CUEPILOT_GUEST_TAG__ === tag) return 'exact';
-            if (w.__CUEPILOT_GUEST__ === true) return 'guest';
-            return 'none';
-          }, this.guestTag);
-          if (match === 'exact') {
-            this.guestPage = page;
-            return page;
+    const targetUrl = wc.getURL();
+    const scanPages = async (): Promise<Page | null> => {
+      if (!this.browser) return null;
+      let fallbackGuest: Page | null = null;
+      let urlMatchedGuest: Page | null = null;
+      for (const ctx of this.browser.contexts()) {
+        for (const page of ctx.pages()) {
+          if (page.isClosed()) continue;
+          try {
+            const info = await page.evaluate((tag) => {
+              const w = window as unknown as Record<string, unknown>;
+              const isStudioHost =
+                document.title === 'CuePilot Studio' ||
+                Boolean(document.querySelector('[data-testid="btn-map-actions"]'));
+              return {
+                match:
+                  w.__CUEPILOT_GUEST_TAG__ === tag
+                    ? 'exact'
+                    : w.__CUEPILOT_GUEST__ === true
+                      ? 'guest'
+                      : 'none',
+                isStudioHost,
+                href: window.location.href,
+              };
+            }, this.guestTag);
+            if (info.isStudioHost) continue;
+            if (info.match === 'exact') return page;
+            if (info.match === 'guest' && !fallbackGuest) fallbackGuest = page;
+            if (targetUrl && info.href === targetUrl && !urlMatchedGuest) {
+              urlMatchedGuest = page;
+            }
+          } catch {
+            // Skip inaccessible targets (devtools, crashed pages)
           }
-          if (match === 'guest' && !fallbackGuest) {
-            fallbackGuest = page;
-          }
-        } catch {
-          // Skip inaccessible targets (devtools, crashed pages)
         }
       }
+      return fallbackGuest || urlMatchedGuest;
+    };
+
+    const found = await scanPages();
+    if (found) {
+      this.guestPage = found;
+      return found;
     }
 
-    if (fallbackGuest) {
-      this.guestPage = fallbackGuest;
-      return fallbackGuest;
+    // Re-inject marker and force a fresh CDP reconnect once in case the target list was stale.
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    await this.injectGuestMarker(wc);
+    try {
+      await this.browser?.close();
+    } catch {
+      // ignore disconnect errors
+    }
+    this.browser = await chromium.connectOverCDP(`http://127.0.0.1:${this.cdpPort}`);
+    const retried = await scanPages();
+    if (retried) {
+      this.guestPage = retried;
+      return retried;
     }
 
     throw new Error(
