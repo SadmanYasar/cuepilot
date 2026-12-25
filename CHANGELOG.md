@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.1.3](https://github.com/SadmanYasar/cuepilot/compare/v0.1.2...v0.1.3) (2026-12-25)
+
+
+### 🚀 Features
+
+* **branding:** unify favicon and CuePilot logo across website, Electron app, and README ([#19](https://github.com/SadmanYasar/cuepilot/issues/19)) ([cb23c62](https://github.com/SadmanYasar/cuepilot/commit/cb23c62ee5ef865a1f1697e61c74d1b52357f731))
+* **v2:** workflow modules, teleprompter/mic/CDP/FFmpeg fixes ([#20](https://github.com/SadmanYasar/cuepilot/issues/20)) ([75aba4a](https://github.com/SadmanYasar/cuepilot/commit/75aba4a89e4bf1126c3e7deb8110d0541cc952b8))
+* **website:** add Nano Banana 2.5D parallax landing page and GitHub Pages deploy workflow ([#16](https://github.com/SadmanYasar/cuepilot/issues/16)) ([a2e8b1e](https://github.com/SadmanYasar/cuepilot/commit/a2e8b1e277c62722623186a6d9c031f475d91a18))
+* **website:** rebuild landing page with Next.js, Aceternity UI, and live app preview ([#18](https://github.com/SadmanYasar/cuepilot/issues/18)) ([073b4a5](https://github.com/SadmanYasar/cuepilot/commit/073b4a5720a01c703cab60535e9f854eb9c59886))
+
 ## [0.1.2](https://github.com/SadmanYasar/cuepilot/compare/v0.1.1...v0.1.2) (2026-12-20)
 
 
