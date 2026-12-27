@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { parseScript } from '../src/core/script-parser';
 import {
   advanceSpokenWordIndex,
+  findTriggeredCueId,
   tokenizeScriptSegments,
 } from '../src/core/teleprompter-tracker';
 
@@ -41,5 +42,23 @@ describe('teleprompter-tracker', () => {
     const metricsIdx = tokens.findIndex((t) => t.normalized === 'metrics');
     const cursor = advanceSpokenWordIndex(tokens, metricsIdx, 'Welcome to PulseMetrics');
     expect(cursor).toBe(metricsIdx);
+  });
+
+  it('triggers the inline cue locally as soon as the speaker reaches the word before it', () => {
+    const metricsIdx = tokens.findIndex((t) => t.normalized === 'metrics');
+    const firstCueId = segments.find((s) => s.cueId)?.cueId ?? '';
+    expect(firstCueId).toBeTruthy();
+
+    // Before reaching "metrics", do not fire
+    expect(findTriggeredCueId(segments, metricsIdx - 1, [])).toBeNull();
+
+    // Upon speaking "metrics", fire the cue locally
+    expect(findTriggeredCueId(segments, metricsIdx, [])).toBe(firstCueId);
+
+    // Do not fire if negated
+    expect(findTriggeredCueId(segments, metricsIdx, [], "don't click this yet")).toBeNull();
+
+    // Do not re-fire once completed
+    expect(findTriggeredCueId(segments, metricsIdx, [firstCueId])).toBeNull();
   });
 });

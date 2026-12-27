@@ -23,7 +23,11 @@ import { CuePilotLogo } from './CuePilotLogo';
 import { evaluateSpringCamera } from '../core/motion-engine';
 import { GazeTracker, shouldSuspendGaze } from '../core/gaze-tracker';
 import { LiveAudioMonitor } from '../core/live-audio-monitor';
-import { advanceSpokenWordIndex, tokenizeScriptSegments } from '../core/teleprompter-tracker';
+import {
+  advanceSpokenWordIndex,
+  findTriggeredCueId,
+  tokenizeScriptSegments,
+} from '../core/teleprompter-tracker';
 import { StudioRecorder } from '../core/recorder';
 import { StageOverlay } from './StageOverlay';
 import { Teleprompter } from './Teleprompter';
@@ -182,6 +186,7 @@ export function StudioLayout() {
   const [micCheckActive, setMicCheckActive] = useState(false);
   const micCheckRef = useRef<LiveAudioMonitor | null>(null);
   const [spokenWordIndex, setSpokenWordIndex] = useState(-1);
+  const spokenFiredCuesRef = useRef<Set<string>>(new Set());
   const [urlDraft, setUrlDraft] = useState('');
   const [urlFocused, setUrlFocused] = useState(false);
   const [simInput, setSimInput] = useState('');
@@ -327,7 +332,26 @@ export function StudioLayout() {
         transcript += ` ${event.results[i]?.[0]?.transcript || ''}`;
       }
       if (!transcript.trim()) return;
-      setSpokenWordIndex((prev) => advanceSpokenWordIndex(scriptTokens, prev, transcript));
+      setSpokenWordIndex((prev) => {
+        const nextIdx = advanceSpokenWordIndex(scriptTokens, prev, transcript);
+        if (nextIdx > prev) {
+          const store = useStudioStore.getState();
+          const cueId = findTriggeredCueId(
+            store.segments,
+            nextIdx,
+            store.completedCueIds,
+            transcript,
+          );
+          if (cueId && !spokenFiredCuesRef.current.has(cueId)) {
+            const action = store.compiledActions.find((a) => a.cueId === cueId);
+            if (action) {
+              spokenFiredCuesRef.current.add(cueId);
+              void store.executeAction(action, { advanceBeat: true });
+            }
+          }
+        }
+        return nextIdx;
+      });
     };
 
     recognition.onerror = () => {
@@ -457,8 +481,14 @@ export function StudioLayout() {
       {
         onRms: (rms) => setMicRms(rms),
         onChunk: (wavBase64) => {
-          const liveSettings = useStudioStore.getState().settings;
-          if (!liveSettings.simulationMode && liveSettings.geminiApiKey) {
+          const state = useStudioStore.getState();
+          // Scripted Mode triggers cues locally in 0ms as your voice reaches each [cue] in the teleprompter.
+          // Only stream audio chunks to the remote Decisions API in Freestyle Gaze Mode (no script).
+          if (
+            state.mode === 'freestyle' &&
+            !state.settings.simulationMode &&
+            state.settings.geminiApiKey
+          ) {
             void evaluateLiveAudio(wavBase64);
           }
         },
@@ -627,6 +657,7 @@ export function StudioLayout() {
 
     const startMs = Date.now();
     setSpokenWordIndex(-1);
+    spokenFiredCuesRef.current.clear();
     startRecordingState(startMs);
     try {
       const wcId = webviewRef.current?.getWebContentsId?.() ?? 0;

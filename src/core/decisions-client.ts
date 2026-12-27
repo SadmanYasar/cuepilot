@@ -900,10 +900,63 @@ export class DecisionsConductor {
           }),
         });
         if (!res.ok) {
-          const errText = await res.text().catch(() => '');
-          throw new Error(`HTTP ${res.status} ${res.statusText} ${errText}`.trim());
+          if (res.status === 404) {
+            // gemini-decision-2 :createDecision is not enabled on this API key; fall back to Gemini Flash generateContent.
+            const fallbackModel = 'gemini-2.5-flash';
+            const fallbackUrl = `https://generativelanguage.googleapis.com/v1beta/models/${fallbackModel}:generateContent`;
+            const promptParts: Array<{ inline_data?: { mime_type: string; data: string }; text?: string }> = [];
+            for (const item of requestPayload.input) {
+              if ('inlineData' in item) {
+                promptParts.push({
+                  inline_data: { mime_type: item.inlineData.mimeType, data: item.inlineData.data },
+                });
+              } else if ('text' in item) {
+                promptParts.push({ text: item.text });
+              }
+            }
+            promptParts.push({
+              text:
+                `Evaluate the audio/frame and respond with ONLY a JSON object.\n` +
+                `Valid options: ${JSON.stringify(validIds)}.\n` +
+                `Questions: ${JSON.stringify(requestPayload.questions)}\n` +
+                `Return JSON with keys: {"choice": "<one of validIds>", "confidence": 0.0-1.0, "is_negated": 0.0-1.0, "ui_ready": 0.0-1.0, "trigger_intent": 0.0-1.0}.`,
+            });
+            const fbRes = await fetch(fallbackUrl, {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'x-goog-api-key': settings.geminiApiKey,
+              },
+              body: JSON.stringify({
+                contents: [{ role: 'user', parts: promptParts }],
+                generationConfig: { responseMimeType: 'application/json', temperature: 0 },
+              }),
+            });
+            if (!fbRes.ok) {
+              const fbText = await fbRes.text().catch(() => '');
+              throw new Error(`HTTP ${fbRes.status} ${fbRes.statusText} ${fbText}`.trim());
+            }
+            const fbJson: any = await fbRes.json();
+            const rawText = fbJson?.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
+            const parsed = JSON.parse(rawText);
+            const selected = validIds.includes(parsed?.choice) ? parsed.choice : 'stay_idle';
+            const conf = Number(parsed?.confidence ?? 0);
+            rawResponse = {
+              answers: {
+                next_action: { choice: selected, confidence: conf, probabilities: { [selected]: conf } },
+                target_element: { choice: selected, confidence: conf, probabilities: { [selected]: conf } },
+                is_negated: { value: Number(parsed?.is_negated ?? 0) },
+                ui_ready: { value: Number(parsed?.ui_ready ?? 1) },
+                trigger_intent: { value: Number(parsed?.trigger_intent ?? 0) },
+              },
+            };
+          } else {
+            const errText = await res.text().catch(() => '');
+            throw new Error(`HTTP ${res.status} ${res.statusText} ${errText}`.trim());
+          }
+        } else {
+          rawResponse = await res.json();
         }
-        rawResponse = await res.json();
       }
 
       // Normalize response dictionary from either object map or array of answers

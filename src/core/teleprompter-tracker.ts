@@ -107,3 +107,61 @@ export function advanceSpokenWordIndex(
 
   return currentCursor;
 }
+
+export interface CueTriggerPosition {
+  cueId: string;
+  /** Word index immediately preceding this cue (-1 if cue is at the very start of the script). */
+  triggerAfterWordIndex: number;
+}
+
+/**
+ * Computes the spoken word index immediately before each inline [cue] in the script.
+ */
+export function getCueTriggerPositions(segments: ScriptSegment[]): CueTriggerPosition[] {
+  const positions: CueTriggerPosition[] = [];
+  let wordCount = 0;
+
+  for (const seg of segments) {
+    if (seg.cueId) {
+      positions.push({
+        cueId: seg.cueId,
+        triggerAfterWordIndex: wordCount - 1,
+      });
+    } else {
+      const words = seg.text.split(/\s+/).filter(Boolean);
+      for (const raw of words) {
+        if (normalizeWord(raw)) wordCount += 1;
+      }
+    }
+  }
+  return positions;
+}
+
+const SPEECH_NEGATION_RE = /\b(don't|do not|dont|not yet|hold off|skip this|never click|wait before)\b/i;
+
+/**
+ * Returns the next uncompleted cueId whose preceding words have been spoken by the presenter.
+ * Returns null if no cue has been reached yet or if the speaker explicitly negated the action.
+ */
+export function findTriggeredCueId(
+  segments: ScriptSegment[],
+  spokenWordIndex: number,
+  completedCueIds: string[],
+  recentTranscript = '',
+): string | null {
+  if (spokenWordIndex < 0) return null;
+  if (recentTranscript && SPEECH_NEGATION_RE.test(recentTranscript)) return null;
+
+  const completed = new Set(completedCueIds);
+  const positions = getCueTriggerPositions(segments);
+
+  for (const pos of positions) {
+    if (completed.has(pos.cueId)) continue;
+    // Only consider the next upcoming uncompleted cue in order
+    if (pos.triggerAfterWordIndex >= 0 && spokenWordIndex >= pos.triggerAfterWordIndex) {
+      return pos.cueId;
+    }
+    return null;
+  }
+  return null;
+}
