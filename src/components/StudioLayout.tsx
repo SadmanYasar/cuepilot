@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AudioLines,
+  Camera,
   CheckCircle2,
   Circle,
   Crosshair,
@@ -38,6 +39,7 @@ import { Teleprompter } from './Teleprompter';
 import { TimelineEditor } from './TimelineEditor';
 import { VoiceoverModal } from './VoiceoverModal';
 import { CountdownOverlay } from './CountdownOverlay';
+import { WebcamPipOverlay } from './WebcamPipOverlay';
 import type { CompiledAction, ScriptCue, TTSSynthesisResult } from '../types/schema';
 
 const STAGE_W = 1920;
@@ -204,6 +206,7 @@ export function StudioLayout() {
   const transcribeErrorShownRef = useRef(false);
   const [generatingScript, setGeneratingScript] = useState(false);
   const [voiceoverOpen, setVoiceoverOpen] = useState(false);
+  const [webcamPipEnabled, setWebcamPipEnabled] = useState(false);
   const [pickingInsertKind, setPickingInsertKind] = useState<'click' | 'zoom' | 'type' | null>(null);
   const [countdownVal, setCountdownVal] = useState<number | null>(null);
   const countdownTimerRef = useRef<number | null>(null);
@@ -1181,6 +1184,21 @@ export function StudioLayout() {
               <span className="hidden sm:inline">AI Voice</span>
             </button>
           )}
+          <button
+            type="button"
+            onClick={() => setWebcamPipEnabled((v) => !v)}
+            data-testid="btn-webcam-pip"
+            title={webcamPipEnabled ? 'Turn off presenter camera bubble' : 'Show presenter webcam PiP bubble'}
+            className={[
+              'h-7 inline-flex items-center gap-1.5 px-2.5 rounded-lg text-[11px] font-medium border transition-colors',
+              webcamPipEnabled
+                ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-200 hover:bg-emerald-500/25'
+                : 'bg-white/[0.05] hover:bg-white/[0.1] border-white/[0.08] text-zinc-300',
+            ].join(' ')}
+          >
+            <Camera className="w-3 h-3" />
+            <span className="hidden lg:inline">Cam</span>
+          </button>
           {!isRecording && (
             <button
               type="button"
@@ -1899,6 +1917,12 @@ export function StudioLayout() {
                   isRecording={isRecording}
                 />
               </div>
+
+              <WebcamPipOverlay
+                enabled={webcamPipEnabled}
+                onClose={() => setWebcamPipEnabled(false)}
+                onError={(msg) => showToast(msg, 'warning')}
+              />
             </div>
 
             {/* Quiet last-decision pill at bottom-left of stage well */}

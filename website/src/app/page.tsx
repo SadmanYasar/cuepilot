@@ -36,32 +36,32 @@ const WORKFLOW_STEPS = [
   {
     step: '01',
     title: 'Generate a script with AI — or paste your own',
-    subtitle: 'Inspect your live web app in one click, then edit freely.',
+    subtitle: 'Bring Gemini, OpenAI, Claude, or free local Ollama.',
     description:
-      'Load your web app and click Generate with AI to draft a walkthrough script with inline cues like [click Analytics, zoom 1.6x] — or write your own script and add, edit, or delete actions anytime.',
+      'Load your web app and click Generate with AI to draft a walkthrough script with inline cues like [click Analytics, zoom 1.6x]. Add actions by clicking real elements on the page, or remove any action in one click.',
     image: '/cuepilot/assets/layers/scene2-map.webp',
-    badge: 'Script & Cues',
-    points: ['One-click AI script drafting', 'Quick-insert +Click, +Zoom & +Type chips', 'Works offline with starter templates'],
+    badge: 'Script & Visual Picker',
+    points: ['Gemini, OpenAI, Claude & local Ollama', 'Click-on-page +Click, +Zoom & +Type picker', 'One-click × removal on every action'],
   },
   {
     step: '02',
-    title: 'Map actions & check your microphone',
-    subtitle: 'Resolve selectors on the live viewport before hitting Record.',
+    title: 'Map actions, test your mic — or generate AI voiceover',
+    subtitle: 'Speak live with your webcam bubble, or clone your voice with ElevenLabs.',
     description:
-      'Click Map Actions to locate every cue on your embedded Chromium viewport and tune per-beat zoom levels. Pick your microphone input and test live levels in one click before recording.',
+      'Click Map Actions to verify selectors and zoom levels. Check live microphone levels before recording, toggle the presenter webcam PiP bubble, or open AI Voice to pick/clone an ElevenLabs voice and auto-record a synced video.',
     image: '/cuepilot/assets/layers/scene3-speak.webp',
-    badge: 'Prep & Mic Check',
-    points: ['Verified bounding boxes & manual re-pick', 'Built-in microphone picker & level meter', 'Pre-record macOS permission check'],
+    badge: 'Live Mic or ElevenLabs',
+    points: ['Built-in Mic Check & input device picker', 'ElevenLabs voice selection & instant cloning', '3-2-1 countdown & presenter webcam PiP'],
   },
   {
     step: '03',
-    title: 'Speak naturally. Export at 60fps.',
-    subtitle: 'On-device word highlighting + automatic Bezier actions.',
+    title: 'Speak on cue. Export at 60fps.',
+    subtitle: '100% free offline speech tracking on macOS, Windows & Linux.',
     description:
-      'Read from the docked or Float Under Camera teleprompter. On-device macOS Speech Recognition highlights each word you speak and triggers smooth Bezier cursor clicks right on beat — then export a 1080p 60fps MP4.',
+      'Read from the docked or Float Under Camera teleprompter. On-device macOS Speech Recognition and offline Whisper (Windows/Linux) highlight every word you say and trigger Bezier actions on beat — then export a 1080p 60fps MP4.',
     image: '/cuepilot/assets/layers/scene4-export.webp',
-    badge: 'Record & Export',
-    points: ['Free on-device macOS speech tracking', 'Editable Camera Timeline zoom keyframes', 'Local 1080p 60fps H.264 MP4 export'],
+    badge: 'Offline Speech & 60fps MP4',
+    points: ['Zero-credit local speech on all 3 OSes', 'Editable Camera Timeline zoom keyframes', 'Local 1080p 60fps H.264 MP4 export'],
   },
 ];
 
@@ -328,41 +328,42 @@ export default function HomePage() {
         <BentoGrid>
           <BentoGridItem
             className="md:col-span-2"
-            title="AI Script Generator & Element Mapper"
-            description="Inspects your live embedded web app to draft a natural walkthrough script with inline [click], [hover], [type], and [zoom] cues — then maps every cue to verified DOM bounding boxes."
+            title="Multi-Provider AI Script Generator & Visual Element Picker"
+            description="Draft walkthrough scripts from your live app with Gemini, OpenAI, Anthropic Claude, or 100% free local Ollama. Click +Click, +Zoom, or +Type to pick real elements directly on the page."
             icon={<Wand2 className="h-5 w-5" />}
-            badge="AI + Offline Fallback"
+            badge="Gemini · OpenAI · Claude · Ollama"
             bgImage="/cuepilot/assets/layers/scene2-map.webp"
           />
           <BentoGridItem
-            title="On-Device Speech Tracking"
-            description="Free, local macOS Speech Recognition highlights every word you speak in real time and triggers each mapped action right as you reach it — zero API credits needed."
+            title="100% Free Offline Speech Tracking"
+            description="On-device macOS Speech Recognition plus cross-platform local Whisper ONNX (Windows & Linux) highlight every word you speak and fire mapped actions at 0ms — zero API credits needed."
             icon={<Mic className="h-5 w-5" />}
-            badge="100% Local"
+            badge="macOS · Win · Linux"
             bgImage="/cuepilot/assets/layers/scene3-speak.webp"
           />
           <BentoGridItem
-            title="Docked & Floating Teleprompter"
-            description="Drag-resizable docked bar or translucent always-on-top Float Under Camera window that remembers its exact screen position and size."
+            title="ElevenLabs Voiceover & Instant Cloning"
+            description="Pick any ElevenLabs voice or record/upload a short sample to clone your own voice, then auto-record a fully synced demo video without speaking a word."
             icon={<MessageSquareText className="h-5 w-5" />}
+            badge="AI Voiceover"
           />
           <BentoGridItem
             className="md:col-span-2"
-            title="Bezier Cursor, Camera Timeline & 60fps MP4"
-            description="Glides the cursor along humanized cubic Bezier curves with click ripples, lets you add, drag, or delete zoom keyframes on the Camera Timeline, and exports 1080p 60fps H.264 MP4s locally via FFmpeg."
+            title="Bezier Cursor, Presenter PiP & 60fps MP4 Export"
+            description="Humanized cubic Bezier cursor glides, click ripples, draggable webcam PiP bubble, 3-2-1 countdown, editable Camera Timeline zoom keyframes, and local 1080p 60fps H.264 MP4 export."
             icon={<Film className="h-5 w-5" />}
             badge="Export Studio"
             bgImage="/cuepilot/assets/layers/scene4-export.webp"
           />
           <BentoGridItem
             className="md:col-span-2"
-            title="Pre-Record Mic Check & Input Picker"
-            description="Choose your exact microphone in Studio Settings, test live input levels from the toolbar before recording, and get guided macOS permission prompts automatically."
+            title="Docked & Float Under Camera Teleprompter"
+            description="Drag-resizable docked bar or translucent always-on-top Float Under Camera window with live word highlighting, pre-record Mic Check, and input device picker."
             icon={<Sliders className="h-5 w-5" />}
           />
           <BentoGridItem
-            title="Local-First & Open Source"
-            description="GPL-3.0 licensed. Your scripts, recordings, and optional API keys stay stored locally on your machine."
+            title="Local-First, Open Source & Auto-Updating"
+            description="GPL-3.0 licensed with in-app updates, one-click Copy Diagnostics, and native installers for macOS, Windows, and Linux."
             icon={<Lock className="h-5 w-5" />}
             badge="GPL-3.0"
             bgImage="/cuepilot/assets/layers/scene5-finale.webp"
