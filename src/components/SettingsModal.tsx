@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from 'react';
-import { Eye, EyeOff, KeyRound, Mic, Save, SlidersHorizontal, X } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Eye, EyeOff, KeyRound, Mic, MicOff, Save, SlidersHorizontal, X } from 'lucide-react';
 import { useStudioStore } from '../store/studio-store';
+import { LiveAudioMonitor } from '../core/live-audio-monitor';
 import type { StudioSettings } from '../types/schema';
 
 export function SettingsModal() {
@@ -13,20 +14,31 @@ export function SettingsModal() {
   const [draft, setDraft] = useState<StudioSettings>(settings);
   const [showKey, setShowKey] = useState(false);
   const [micDevices, setMicDevices] = useState<MediaDeviceInfo[]>([]);
+  const [testingMic, setTestingMic] = useState(false);
+  const [testRms, setTestRms] = useState(0);
+  const [testError, setTestError] = useState<string | null>(null);
+  const testMonitorRef = useRef<LiveAudioMonitor | null>(null);
+
+  const loadMics = async () => {
+    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.enumerateDevices) return;
+    try {
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      setMicDevices(devices.filter((d) => d.kind === 'audioinput'));
+    } catch {
+      setMicDevices([]);
+    }
+  };
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      testMonitorRef.current?.stop();
+      testMonitorRef.current = null;
+      setTestingMic(false);
+      setTestRms(0);
+      setTestError(null);
+      return;
+    }
     setDraft(settings);
-
-    const loadMics = async () => {
-      if (typeof navigator === 'undefined' || !navigator.mediaDevices?.enumerateDevices) return;
-      try {
-        const devices = await navigator.mediaDevices.enumerateDevices();
-        setMicDevices(devices.filter((d) => d.kind === 'audioinput'));
-      } catch {
-        setMicDevices([]);
-      }
-    };
 
     void loadMics();
     navigator.mediaDevices?.addEventListener?.('devicechange', loadMics);
@@ -34,6 +46,68 @@ export function SettingsModal() {
       navigator.mediaDevices?.removeEventListener?.('devicechange', loadMics);
     };
   }, [open, settings]);
+
+  useEffect(() => {
+    if (!open || !testingMic) {
+      testMonitorRef.current?.stop();
+      testMonitorRef.current = null;
+      setTestRms(0);
+      return;
+    }
+
+    let cancelled = false;
+    setTestError(null);
+
+    const startTest = async () => {
+      if (window.cuepilot?.ensureMicrophonePermission) {
+        try {
+          const perm = await window.cuepilot.ensureMicrophonePermission();
+          if (!perm.granted) {
+            if (!cancelled) {
+              setTestError('Microphone permission denied. Enable it in macOS System Settings.');
+              setTestingMic(false);
+            }
+            return;
+          }
+        } catch {
+          // continue to getUserMedia
+        }
+      }
+      if (cancelled) return;
+
+      const monitor = new LiveAudioMonitor(
+        {
+          onRms: (rms) => {
+            if (!cancelled) setTestRms(rms);
+          },
+          onChunk: () => {
+            // Mic test only meters input level; never sends audio to Decisions API.
+          },
+          onError: (err) => {
+            if (!cancelled) {
+              setTestError(err.message);
+              setTestingMic(false);
+            }
+          },
+        },
+        { deviceId: draft.micDeviceId || undefined },
+      );
+      testMonitorRef.current = monitor;
+      const res = await monitor.start();
+      if (!cancelled && res.ok) {
+        // Refresh device labels now that permission is granted
+        void loadMics();
+      }
+    };
+
+    void startTest();
+
+    return () => {
+      cancelled = true;
+      testMonitorRef.current?.stop();
+      testMonitorRef.current = null;
+    };
+  }, [open, testingMic, draft.micDeviceId]);
 
   if (!open) return null;
 
@@ -137,13 +211,33 @@ export function SettingsModal() {
             </label>
           </div>
 
-          {/* Microphone selector */}
-          <label className="block space-y-1.5">
-            <span className="flex items-center gap-1.5 text-xs font-medium text-zinc-300">
-              <Mic className="w-3.5 h-3.5 text-indigo-400" />
-              Microphone Input
-            </span>
+          {/* Microphone selector + live test meter */}
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <label
+                htmlFor="settings-mic-select"
+                className="flex items-center gap-1.5 text-xs font-medium text-zinc-300"
+              >
+                <Mic className="w-3.5 h-3.5 text-indigo-400" />
+                Microphone Input
+              </label>
+              <button
+                type="button"
+                data-testid="btn-test-mic"
+                onClick={() => setTestingMic((v) => !v)}
+                className={[
+                  'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-medium border transition-colors',
+                  testingMic
+                    ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-300 hover:bg-emerald-500/25'
+                    : 'bg-white/[0.05] border-white/10 text-zinc-300 hover:bg-white/[0.1]',
+                ].join(' ')}
+              >
+                {testingMic ? <MicOff className="w-3 h-3" /> : <Mic className="w-3 h-3" />}
+                {testingMic ? 'Stop Test' : 'Test Mic'}
+              </button>
+            </div>
             <select
+              id="settings-mic-select"
               data-testid="select-microphone"
               value={draft.micDeviceId || ''}
               onChange={(e) => setDraft({ ...draft, micDeviceId: e.target.value })}
@@ -156,12 +250,34 @@ export function SettingsModal() {
                 </option>
               ))}
             </select>
+            {testingMic && (
+              <div className="px-3 py-2 rounded-lg bg-[#0d0d10] border border-white/[0.08] space-y-1.5">
+                <div className="flex items-center justify-between text-[11px]">
+                  <span className={testRms >= 0.015 ? 'text-emerald-300 font-medium' : 'text-zinc-400'}>
+                    {testRms >= 0.015 ? 'Voice detected — mic is working' : 'Listening… speak into your mic'}
+                  </span>
+                  <span className="font-mono-tabular text-zinc-500">
+                    {Math.min(100, Math.round(testRms * 260))}%
+                  </span>
+                </div>
+                <div className="w-full h-2 rounded-full bg-white/10 overflow-hidden">
+                  <div
+                    className="h-full rounded-full transition-all duration-75"
+                    style={{
+                      width: `${Math.min(100, Math.round(testRms * 260))}%`,
+                      background: testRms >= 0.015 ? '#34d399' : '#818cf8',
+                    }}
+                  />
+                </div>
+              </div>
+            )}
+            {testError && <p className="text-[11px] text-amber-300">{testError}</p>}
             <p className="text-[11px] text-zinc-500">
               {micDevices.some((d) => d.label)
                 ? 'Choose which microphone CuePilot listens to during recording.'
-                : 'Grant microphone access once to see full device names.'}
+                : 'Click Test Mic once to verify audio levels and load full device names.'}
             </p>
-          </label>
+          </div>
 
           {/* Confidence threshold */}
           <div className="space-y-1.5">

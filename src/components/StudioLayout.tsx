@@ -7,6 +7,7 @@ import {
   Film,
   Home,
   Loader2,
+  Mic,
   MousePointer2,
   Play,
   RefreshCw,
@@ -177,6 +178,8 @@ export function StudioLayout() {
   const attachedIdRef = useRef<number | null>(null);
 
   const [stageScale, setStageScale] = useState(0.5);
+  const [micCheckActive, setMicCheckActive] = useState(false);
+  const micCheckRef = useRef<LiveAudioMonitor | null>(null);
   const [urlDraft, setUrlDraft] = useState('');
   const [urlFocused, setUrlFocused] = useState(false);
   const [simInput, setSimInput] = useState('');
@@ -315,6 +318,64 @@ export function StudioLayout() {
     }, 100);
     return () => window.clearInterval(id);
   }, [isRecording, recordingStartMs, setRecordingDurationMs]);
+
+  // Pre-recording toolbar Mic Check monitor (auto-stops when recording starts)
+  useEffect(() => {
+    if (!micCheckActive || isRecording) {
+      micCheckRef.current?.stop();
+      micCheckRef.current = null;
+      if (!isRecording) setMicRms(0);
+      if (isRecording && micCheckActive) setMicCheckActive(false);
+      return;
+    }
+
+    let cancelled = false;
+    const startCheck = async () => {
+      if (window.cuepilot?.ensureMicrophonePermission) {
+        try {
+          const perm = await window.cuepilot.ensureMicrophonePermission();
+          if (!perm.granted) {
+            if (!cancelled) {
+              setMicCheckActive(false);
+              showToast('Enable microphone permission in System Settings to test mic.', 'warning');
+            }
+            return;
+          }
+        } catch {
+          // continue
+        }
+      }
+      if (cancelled) return;
+
+      const monitor = new LiveAudioMonitor(
+        {
+          onRms: (rms) => {
+            if (!cancelled) setMicRms(rms);
+          },
+          onChunk: () => {
+            // Mic check only meters level; does not trigger actions.
+          },
+          onError: (err) => {
+            if (!cancelled) {
+              setMicCheckActive(false);
+              showToast(`Mic check failed: ${err.message}`, 'warning');
+            }
+          },
+        },
+        { deviceId: settings.micDeviceId },
+      );
+      micCheckRef.current = monitor;
+      await monitor.start();
+    };
+
+    void startCheck();
+
+    return () => {
+      cancelled = true;
+      micCheckRef.current?.stop();
+      micCheckRef.current = null;
+    };
+  }, [micCheckActive, isRecording, settings.micDeviceId, setMicRms, showToast]);
 
   // Live microphone monitoring & Decisions API chunk streaming while recording
   useEffect(() => {
@@ -682,8 +743,37 @@ export function StudioLayout() {
           </div>
         </form>
 
-        {/* Right: Calm 3-control cluster ONLY */}
+        {/* Right: Calm control cluster */}
         <div className="flex items-center gap-2 shrink-0 app-no-drag">
+          {!isRecording && (
+            <button
+              type="button"
+              onClick={() => setMicCheckActive((v) => !v)}
+              data-testid="btn-mic-check"
+              title={micCheckActive ? 'Stop mic check' : 'Test your microphone before recording'}
+              className={[
+                'h-7 inline-flex items-center gap-1.5 px-2.5 rounded-lg text-[11px] font-medium border transition-colors',
+                micCheckActive
+                  ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-200 hover:bg-emerald-500/25'
+                  : 'bg-white/[0.05] hover:bg-white/[0.1] border-white/[0.08] text-zinc-300',
+              ].join(' ')}
+            >
+              <Mic className={`w-3 h-3 ${micCheckActive && micRms >= 0.015 ? 'text-emerald-400' : ''}`} />
+              {micCheckActive ? (
+                <div className="w-8 h-1.5 rounded-full bg-white/15 overflow-hidden">
+                  <div
+                    className="h-full rounded-full transition-all duration-75"
+                    style={{
+                      width: `${Math.min(100, Math.round(micRms * 260))}%`,
+                      background: micRms >= 0.015 ? '#34d399' : '#818cf8',
+                    }}
+                  />
+                </div>
+              ) : (
+                <span className="hidden sm:inline">Mic</span>
+              )}
+            </button>
+          )}
           <button
             type="button"
             onClick={() => void handleToggleRecord()}
