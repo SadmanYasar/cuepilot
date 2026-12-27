@@ -202,6 +202,7 @@ export function StudioLayout() {
   const transcriptInFlightRef = useRef(false);
   const lastTranscriptAtRef = useRef(0);
   const localSpeechActiveRef = useRef(false);
+  const [localSpeechReady, setLocalSpeechReady] = useState(false);
   const localWhisperRef = useRef<LocalWhisperEngine | null>(null);
   const transcribeErrorShownRef = useRef(false);
   const [generatingScript, setGeneratingScript] = useState(false);
@@ -384,6 +385,7 @@ export function StudioLayout() {
   useEffect(() => {
     if (!speechShouldRun) {
       localSpeechActiveRef.current = false;
+      setLocalSpeechReady(false);
       void window.cuepilot?.stopLocalSpeechRecognizer?.();
       return;
     }
@@ -394,14 +396,17 @@ export function StudioLayout() {
       if (!active || !ev) return;
       if (ev.event === 'ready') {
         localSpeechActiveRef.current = true;
+        setLocalSpeechReady(true);
       } else if (ev.event === 'transcript' && ev.text) {
         localSpeechActiveRef.current = true;
+        setLocalSpeechReady(true);
         // Only highlight words & trigger cues once recording actually begins (ignore countdown pre-warm audio)
         if (isRecordingRef.current) {
           applySpokenTranscript(ev.text);
         }
       } else if (ev.event === 'error') {
         localSpeechActiveRef.current = false;
+        setLocalSpeechReady(false);
         if (ev.message) {
           showToast(ev.message, 'warning');
         }
@@ -2027,6 +2032,7 @@ export function StudioLayout() {
 
       <CountdownOverlay
         value={countdownVal}
+        speechReady={localSpeechReady}
         onCancel={cancelCountdown}
         onSkip={skipCountdownAndStart}
       />

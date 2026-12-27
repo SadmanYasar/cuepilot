@@ -26,6 +26,10 @@ asarUnpack:
   - "**/node_modules/ffmpeg-static/**/*"
   - "**/node_modules/playwright-core/**/*"
 
+extraResources:
+  - from: scripts/macos-speech-helper.swift
+    to: scripts/macos-speech-helper.swift
+
 mac:
   category: public.app-category.video
   hardenedRuntime: true

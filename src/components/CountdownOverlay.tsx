@@ -2,11 +2,12 @@ import React, { useEffect } from 'react';
 
 export interface CountdownOverlayProps {
   value: number | null;
+  speechReady?: boolean;
   onCancel: () => void;
   onSkip: () => void;
 }
 
-export function CountdownOverlay({ value, onCancel, onSkip }: CountdownOverlayProps) {
+export function CountdownOverlay({ value, speechReady = false, onCancel, onSkip }: CountdownOverlayProps) {
   useEffect(() => {
     if (value === null) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -36,9 +37,20 @@ export function CountdownOverlay({ value, onCancel, onSkip }: CountdownOverlayPr
           {value}
         </span>
       </div>
-      <div className="text-center space-y-1">
+      <div className="text-center space-y-2">
         <p className="text-sm font-medium text-zinc-100">Get ready to speak…</p>
         <p className="text-xs text-zinc-400">Look at your camera or teleprompter</p>
+        <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/[0.06] border border-white/[0.1] text-[11px]">
+          <span
+            className={[
+              'w-1.5 h-1.5 rounded-full',
+              speechReady ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse',
+            ].join(' ')}
+          />
+          <span className={speechReady ? 'text-emerald-200' : 'text-zinc-300'}>
+            {speechReady ? 'Offline speech tracking ready' : 'Warming up speech recognition…'}
+          </span>
+        </div>
       </div>
       <div className="flex items-center gap-2.5">
         <button

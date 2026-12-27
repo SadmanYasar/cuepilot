@@ -233,6 +233,7 @@ async function resolveLocalSpeechBinary(): Promise<string | null> {
   // Compile on-demand from scripts/macos-speech-helper.swift if swiftc is available
   const swiftSrcCandidates = [
     path.join(process.cwd(), 'scripts', 'macos-speech-helper.swift'),
+    path.join(process.resourcesPath || '', 'scripts', 'macos-speech-helper.swift'),
     path.join(__dirname, '..', 'scripts', 'macos-speech-helper.swift'),
   ];
   const swiftSrc = swiftSrcCandidates.find((p) => fs.existsSync(p));
@@ -1194,6 +1195,13 @@ async function bootstrap(): Promise<void> {
   cdpController = new CDPController(activeCdpPort);
   registerIpcHandlers();
   mainWindow = createMainWindow();
+
+  // Pre-compile/verify the local macOS speech helper in the background at launch (no mic access!)
+  if (process.platform === 'darwin') {
+    setTimeout(() => {
+      void resolveLocalSpeechBinary();
+    }, 1500);
+  }
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {
