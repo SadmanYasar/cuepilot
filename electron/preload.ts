@@ -121,6 +121,8 @@ const api: CuePilotAPI = {
     voiceId?: string;
   }) => ipcRenderer.invoke('cuepilot:elevenlabs-synthesize', payload),
 
+  getDiagnostics: () => ipcRenderer.invoke('cuepilot:get-diagnostics'),
+
   updateSettings: (patch: Partial<StudioSettings>) =>
     ipcRenderer.invoke('cuepilot:update-settings', patch),
 

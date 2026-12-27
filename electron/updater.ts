@@ -37,6 +37,34 @@ export async function checkForUpdates(opts?: {
   const repo = (opts?.repo || DEFAULT_GITHUB_REPO).trim();
   const currentVersion = app.getVersion();
 
+  // When packaged on Windows/Linux (or signed macOS), prefer electron-updater for real in-app downloads
+  if (app.isPackaged) {
+    try {
+      const { autoUpdater } = await import('electron-updater');
+      autoUpdater.autoDownload = false;
+      const result = await autoUpdater.checkForUpdates();
+      const latestVersion = result?.updateInfo?.version;
+      if (latestVersion && isNewerVersion(latestVersion, currentVersion)) {
+        const choice = await dialog.showMessageBox({
+          type: 'info',
+          title: 'Update Available',
+          message: `CuePilot v${latestVersion} is ready to download`,
+          detail: `You are running v${currentVersion}. Download and install automatically?`,
+          buttons: ['Download & Install', 'Later'],
+          defaultId: 0,
+          cancelId: 1,
+        });
+        if (choice.response === 0) {
+          await autoUpdater.downloadUpdate();
+          autoUpdater.quitAndInstall();
+        }
+        return { updateAvailable: true, currentVersion, latestVersion };
+      }
+    } catch {
+      // Fall back cleanly to GitHub Releases API check below (e.g. unsigned macOS builds)
+    }
+  }
+
   if (!repo || !repo.includes('/')) {
     if (!silent) {
       await dialog.showMessageBox({

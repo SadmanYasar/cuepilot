@@ -1,8 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Eye, EyeOff, KeyRound, Mic, MicOff, Save, SlidersHorizontal, X } from 'lucide-react';
+import { Copy, Eye, EyeOff, KeyRound, Mic, MicOff, Save, SlidersHorizontal, X } from 'lucide-react';
 import { useStudioStore } from '../store/studio-store';
 import { LiveAudioMonitor } from '../core/live-audio-monitor';
-import type { StudioSettings } from '../types/schema';
+import type { AIProvider, StudioSettings } from '../types/schema';
 
 export function SettingsModal() {
   const open = useStudioStore((s) => s.settingsOpen);
@@ -123,7 +123,15 @@ export function SettingsModal() {
       autoResetAfterPrep: draft.autoResetAfterPrep,
       showGazeHud: draft.showGazeHud,
       experimentalGazeMode: Boolean(draft.experimentalGazeMode),
+      showCountdown: draft.showCountdown !== false,
       micDeviceId: draft.micDeviceId || '',
+      aiProvider: draft.aiProvider || 'gemini',
+      openaiApiKey: (draft.openaiApiKey || '').trim(),
+      openaiModel: (draft.openaiModel || 'gpt-4o-mini').trim(),
+      anthropicApiKey: (draft.anthropicApiKey || '').trim(),
+      anthropicModel: (draft.anthropicModel || 'claude-3-5-haiku-latest').trim(),
+      ollamaUrl: (draft.ollamaUrl || 'http://127.0.0.1:11434').trim(),
+      ollamaModel: (draft.ollamaModel || 'llama3.2').trim(),
       elevenLabsApiKey: (draft.elevenLabsApiKey || '').trim(),
       elevenLabsVoiceId: (draft.elevenLabsVoiceId || '').trim(),
     });
@@ -166,6 +174,82 @@ export function SettingsModal() {
         </div>
 
         <div className="p-5 space-y-4 max-h-[70vh] overflow-y-auto">
+          {/* AI Provider Selector */}
+          <div className="space-y-2">
+            <label htmlFor="settings-ai-provider" className="block text-xs font-medium text-zinc-300">
+              AI Script Provider
+            </label>
+            <select
+              id="settings-ai-provider"
+              data-testid="select-ai-provider"
+              value={draft.aiProvider || 'gemini'}
+              onChange={(e) => setDraft({ ...draft, aiProvider: e.target.value as AIProvider })}
+              className="w-full px-3 py-2 rounded-lg bg-[#18181b] border border-white/[0.1] focus:border-indigo-500/60 focus:outline-none text-xs text-zinc-100"
+            >
+              <option value="gemini">Google Gemini (gemini-2.5-flash)</option>
+              <option value="openai">OpenAI (gpt-4o-mini)</option>
+              <option value="anthropic">Anthropic Claude (claude-3-5-haiku)</option>
+              <option value="ollama">Ollama (100% Free &amp; Local)</option>
+            </select>
+
+            {(draft.aiProvider || 'gemini') === 'openai' && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <input
+                  type="password"
+                  value={draft.openaiApiKey || ''}
+                  onChange={(e) => setDraft({ ...draft, openaiApiKey: e.target.value })}
+                  placeholder="sk-... (OPENAI_API_KEY)"
+                  className="px-3 py-2 rounded-lg bg-[#18181b] border border-white/[0.1] text-xs font-mono-tabular text-zinc-100 placeholder:text-zinc-600"
+                />
+                <input
+                  type="text"
+                  value={draft.openaiModel || 'gpt-4o-mini'}
+                  onChange={(e) => setDraft({ ...draft, openaiModel: e.target.value })}
+                  placeholder="gpt-4o-mini"
+                  className="px-3 py-2 rounded-lg bg-[#18181b] border border-white/[0.1] text-xs font-mono-tabular text-zinc-100"
+                />
+              </div>
+            )}
+
+            {(draft.aiProvider || 'gemini') === 'anthropic' && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <input
+                  type="password"
+                  value={draft.anthropicApiKey || ''}
+                  onChange={(e) => setDraft({ ...draft, anthropicApiKey: e.target.value })}
+                  placeholder="sk-ant-... (ANTHROPIC_API_KEY)"
+                  className="px-3 py-2 rounded-lg bg-[#18181b] border border-white/[0.1] text-xs font-mono-tabular text-zinc-100 placeholder:text-zinc-600"
+                />
+                <input
+                  type="text"
+                  value={draft.anthropicModel || 'claude-3-5-haiku-latest'}
+                  onChange={(e) => setDraft({ ...draft, anthropicModel: e.target.value })}
+                  placeholder="claude-3-5-haiku-latest"
+                  className="px-3 py-2 rounded-lg bg-[#18181b] border border-white/[0.1] text-xs font-mono-tabular text-zinc-100"
+                />
+              </div>
+            )}
+
+            {(draft.aiProvider || 'gemini') === 'ollama' && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <input
+                  type="text"
+                  value={draft.ollamaUrl || 'http://127.0.0.1:11434'}
+                  onChange={(e) => setDraft({ ...draft, ollamaUrl: e.target.value })}
+                  placeholder="http://127.0.0.1:11434"
+                  className="px-3 py-2 rounded-lg bg-[#18181b] border border-white/[0.1] text-xs font-mono-tabular text-zinc-100"
+                />
+                <input
+                  type="text"
+                  value={draft.ollamaModel || 'llama3.2'}
+                  onChange={(e) => setDraft({ ...draft, ollamaModel: e.target.value })}
+                  placeholder="llama3.2 or llava"
+                  className="px-3 py-2 rounded-lg bg-[#18181b] border border-white/[0.1] text-xs font-mono-tabular text-zinc-100"
+                />
+              </div>
+            )}
+          </div>
+
           {/* API Key */}
           <label className="block space-y-1.5">
             <span className="flex items-center gap-1.5 text-xs font-medium text-zinc-300">
@@ -347,6 +431,11 @@ export function SettingsModal() {
           <div className="space-y-2 pt-1">
             {[
               {
+                key: 'showCountdown' as const,
+                title: '3-2-1 Recording Countdown',
+                desc: 'Show a brief countdown overlay before recording starts',
+              },
+              {
                 key: 'simulationMode' as const,
                 title: 'Simulation Mode',
                 desc: 'Use offline deterministic matcher & utterance bar instead of live Gemini calls',
@@ -371,7 +460,10 @@ export function SettingsModal() {
                   ]
                 : []),
             ].map((item) => {
-              const checked = Boolean(draft[item.key]);
+              const checked =
+                item.key === 'showCountdown'
+                  ? draft.showCountdown !== false
+                  : Boolean(draft[item.key]);
               return (
                 <button
                   key={item.key}
@@ -405,21 +497,39 @@ export function SettingsModal() {
           </div>
         </div>
 
-        <div className="px-5 py-3.5 border-t border-white/[0.08] bg-white/[0.015] flex items-center justify-end gap-2">
+        <div className="px-5 py-3.5 border-t border-white/[0.08] bg-white/[0.015] flex items-center justify-between gap-2">
           <button
             type="button"
-            onClick={() => setOpen(false)}
-            className="px-3.5 py-1.5 rounded-lg bg-[#18181b] hover:bg-[#222226] border border-white/10 text-xs font-medium text-zinc-300 transition-colors"
+            onClick={async () => {
+              try {
+                const diag = (await window.cuepilot?.getDiagnostics?.()) || '{}';
+                await navigator.clipboard.writeText(diag);
+                showToast('Copied sanitized diagnostics to clipboard', 'success');
+              } catch {
+                showToast('Could not copy diagnostics', 'warning');
+              }
+            }}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.09] border border-white/[0.08] text-[11px] font-medium text-zinc-400 hover:text-zinc-100 transition-colors"
           >
-            Cancel
+            <Copy className="w-3 h-3" />
+            Copy Diagnostics
           </button>
-          <button
-            type="submit"
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-xs font-semibold text-zinc-950 transition-colors"
-          >
-            <Save className="w-3.5 h-3.5" />
-            Save Settings
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setOpen(false)}
+              className="px-3.5 py-1.5 rounded-lg bg-[#18181b] hover:bg-[#222226] border border-white/10 text-xs font-medium text-zinc-300 transition-colors"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-xs font-semibold text-zinc-950 transition-colors"
+            >
+              <Save className="w-3.5 h-3.5" />
+              Save Settings
+            </button>
+          </div>
         </div>
       </form>
     </div>

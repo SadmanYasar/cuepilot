@@ -104,6 +104,8 @@ export interface CalibrationProfile {
   meanErrorPx: number;
 }
 
+export type AIProvider = 'gemini' | 'openai' | 'anthropic' | 'ollama';
+
 export interface StudioSettings {
   geminiApiKey: string;
   computerUseModel: string;
@@ -115,6 +117,14 @@ export interface StudioSettings {
   showGazeHud: boolean;
   experimentalGazeMode?: boolean;
   micDeviceId?: string;
+  showCountdown?: boolean;
+  aiProvider?: AIProvider;
+  openaiApiKey?: string;
+  openaiModel?: string;
+  anthropicApiKey?: string;
+  anthropicModel?: string;
+  ollamaUrl?: string;
+  ollamaModel?: string;
   elevenLabsApiKey?: string;
   elevenLabsVoiceId?: string;
 }
@@ -292,6 +302,7 @@ export interface CuePilotAPI {
     cues: ScriptCue[];
     voiceId?: string;
   }): Promise<{ result?: TTSSynthesisResult; error?: string }>;
+  getDiagnostics(): Promise<string>;
   toggleDetachedTeleprompter(open: boolean): Promise<{ open: boolean }>;
   syncTeleprompterState(state: TeleprompterSyncState): void;
   onTeleprompterState(cb: (state: any) => void): () => void;

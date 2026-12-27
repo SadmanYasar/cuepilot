@@ -24,6 +24,7 @@ import { compileScriptCues } from '../src/core/prep-engine';
 import { executeChoreographedAction } from '../src/core/motion-engine';
 import { DecisionsConductor } from '../src/core/decisions-client';
 import { ElevenLabsTTSProvider } from '../src/core/tts-provider';
+import { generateMultimodalText } from '../src/core/llm-client';
 import type {
   BoundingBox,
   CompiledAction,
@@ -788,55 +789,29 @@ function registerIpcHandlers(): void {
       };
     });
 
-    const apiKey = settings.geminiApiKey?.trim();
-    if (apiKey && !settings.simulationMode) {
+    if (!settings.simulationMode) {
       try {
         const shotBuf = await page.screenshot({ type: 'jpeg', quality: 72 });
         const shotBase64 = Buffer.from(shotBuf).toString('base64');
-        const url =
-          'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent';
-        const res = await fetch(url, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-goog-api-key': apiKey,
-          },
-          body: JSON.stringify({
-            contents: [
-              {
-                role: 'user',
-                parts: [
-                  { inline_data: { mime_type: 'image/jpeg', data: shotBase64 } },
-                  {
-                    text:
-                      `You are writing a concise, natural spoken product demo script for CuePilot.\n` +
-                      `Page title: ${pageInfo.title}\n` +
-                      `Headings: ${pageInfo.headings.join(' | ')}\n` +
-                      `Visible interactive controls: ${pageInfo.controls.map((c) => `${c.tag}("${c.label}")`).join(', ')}\n\n` +
-                      `Write a 3-to-4 paragraph walkthrough script (60-110 words total) that a founder can read aloud.\n` +
-                      `Embed 3 to 4 inline action cues using ONLY exact visible control names in square brackets like:\n` +
-                      `[click Analytics, zoom 1.6x] or [hover Upgrade Plan, zoom 1.5x].\n` +
-                      `Return ONLY the script text — no markdown headers, no bullet points, no preamble.`,
-                  },
-                ],
-              },
-            ],
-            generationConfig: {
-              temperature: 0.4,
-              maxOutputTokens: 320,
-              thinkingConfig: { thinkingBudget: 0 },
-            },
-          }),
-        });
-        if (res.ok) {
-          const json: any = await res.json();
-          const generated = String(json?.candidates?.[0]?.content?.parts?.[0]?.text || '').trim();
-          if (generated.length > 20) {
-            return { script: generated, source: 'gemini' as const };
-          }
+        const prompt =
+          `You are writing a concise, natural spoken product demo script for CuePilot.\n` +
+          `Page title: ${pageInfo.title}\n` +
+          `Headings: ${pageInfo.headings.join(' | ')}\n` +
+          `Visible interactive controls: ${pageInfo.controls.map((c) => `${c.tag}("${c.label}")`).join(', ')}\n\n` +
+          `Write a 3-to-4 paragraph walkthrough script (60-110 words total) that a founder can read aloud.\n` +
+          `Embed 3 to 4 inline action cues using ONLY exact visible control names in square brackets like:\n` +
+          `[click Analytics, zoom 1.6x] or [hover Upgrade Plan, zoom 1.5x].\n` +
+          `Return ONLY the script text — no markdown headers, no bullet points, no preamble.`;
+
+        const aiRes = await generateMultimodalText(prompt, shotBase64, settings);
+        if (aiRes.text && aiRes.text.length > 20) {
+          return { script: aiRes.text, source: 'gemini' as const };
+        }
+        if (aiRes.error) {
+          console.warn(`[cuepilot] ${aiRes.provider} script generation failed:`, aiRes.error);
         }
       } catch (err) {
-        console.warn('[cuepilot] Gemini script generation failed, using local fallback:', err);
+        console.warn('[cuepilot] AI script generation failed, using local fallback:', err);
       }
     }
 
@@ -945,6 +920,32 @@ function registerIpcHandlers(): void {
 
   ipcMain.handle('cuepilot:stop-local-speech', async () => {
     stopLocalSpeechProcess();
+  });
+
+  ipcMain.handle('cuepilot:get-diagnostics', async () => {
+    const micStatus =
+      process.platform === 'darwin' ? systemPreferences.getMediaAccessStatus('microphone') : 'n/a';
+    const speechBin = await resolveLocalSpeechBinary();
+    return JSON.stringify(
+      {
+        appVersion: app.getVersion(),
+        platform: process.platform,
+        arch: process.arch,
+        electron: process.versions.electron,
+        node: process.versions.node,
+        cdpPort: activeCdpPort,
+        micPermission: micStatus,
+        localSpeechHelper: Boolean(speechBin),
+        aiProvider: settings.aiProvider || 'gemini',
+        hasGeminiKey: Boolean(settings.geminiApiKey?.trim()),
+        hasOpenAIKey: Boolean(settings.openaiApiKey?.trim()),
+        hasAnthropicKey: Boolean(settings.anthropicApiKey?.trim()),
+        hasElevenLabsKey: Boolean(settings.elevenLabsApiKey?.trim()),
+        simulationMode: settings.simulationMode,
+      },
+      null,
+      2,
+    );
   });
 
   ipcMain.handle('cuepilot:elevenlabs-list-voices', async () => {

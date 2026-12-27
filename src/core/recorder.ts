@@ -433,8 +433,20 @@ export class StudioRecorder {
       this.audioStream = null;
     }
 
-    const videoBlob =
+    const rawVideoBlob =
       this.videoChunks.length > 0 ? new Blob(this.videoChunks, { type: 'video/webm' }) : null;
+    let videoBlob = rawVideoBlob;
+    if (rawVideoBlob && durationMs > 0) {
+      try {
+        const mod: any = await import('@fix-webm-duration/fix');
+        const fixFn = mod?.default ?? mod;
+        if (typeof fixFn === 'function') {
+          videoBlob = await fixFn(rawVideoBlob, durationMs);
+        }
+      } catch {
+        // Keep raw WebM blob if duration fixer is unavailable in test/non-browser environments
+      }
+    }
     const audioBlob =
       this.audioChunks.length > 0 ? new Blob(this.audioChunks, { type: 'audio/webm' }) : null;
 

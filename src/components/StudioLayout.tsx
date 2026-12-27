@@ -36,6 +36,7 @@ import { StageOverlay } from './StageOverlay';
 import { Teleprompter } from './Teleprompter';
 import { TimelineEditor } from './TimelineEditor';
 import { VoiceoverModal } from './VoiceoverModal';
+import { CountdownOverlay } from './CountdownOverlay';
 import type { CompiledAction, ScriptCue, TTSSynthesisResult } from '../types/schema';
 
 const STAGE_W = 1920;
@@ -202,6 +203,8 @@ export function StudioLayout() {
   const [generatingScript, setGeneratingScript] = useState(false);
   const [voiceoverOpen, setVoiceoverOpen] = useState(false);
   const [pickingInsertKind, setPickingInsertKind] = useState<'click' | 'zoom' | 'type' | null>(null);
+  const [countdownVal, setCountdownVal] = useState<number | null>(null);
+  const countdownTimerRef = useRef<number | null>(null);
   const [urlDraft, setUrlDraft] = useState('');
   const [urlFocused, setUrlFocused] = useState(false);
   const [simInput, setSimInput] = useState('');
@@ -878,8 +881,43 @@ export function StudioLayout() {
     }
   };
 
+  const beginRecordingNow = async () => {
+    const startMs = Date.now();
+    setSpokenWordIndex(-1);
+    spokenFiredCuesRef.current.clear();
+    transcribeErrorShownRef.current = false;
+    startRecordingState(startMs);
+    try {
+      const wcId = webviewRef.current?.getWebContentsId?.() ?? 0;
+      const rec = new StudioRecorder();
+      recorderRef.current = rec;
+      await rec.start(wcId);
+      showToast('Recording started — speak naturally to advance your script', 'info');
+    } catch {
+      recorderRef.current = null;
+      showToast('Recording started (snapshot mode)', 'info');
+    }
+  };
+
+  const cancelCountdown = () => {
+    if (countdownTimerRef.current) {
+      window.clearInterval(countdownTimerRef.current);
+      countdownTimerRef.current = null;
+    }
+    setCountdownVal(null);
+  };
+
+  const skipCountdownAndStart = () => {
+    cancelCountdown();
+    void beginRecordingNow();
+  };
+
   // Start / stop clean viewport recording
   const handleToggleRecord = async () => {
+    if (countdownVal !== null) {
+      cancelCountdown();
+      return;
+    }
     if (isRecording) {
       try {
         const session = await recorderRef.current?.stop();
@@ -917,27 +955,22 @@ export function StudioLayout() {
       }
     }
 
-    const startMs = Date.now();
-    setSpokenWordIndex(-1);
-    spokenFiredCuesRef.current.clear();
-    transcribeErrorShownRef.current = false;
-    startRecordingState(startMs);
-    try {
-      const wcId = webviewRef.current?.getWebContentsId?.() ?? 0;
-      const rec = new StudioRecorder();
-      recorderRef.current = rec;
-      await rec.start(wcId);
-      const liveReady = !settings.simulationMode && Boolean(settings.geminiApiKey);
-      showToast(
-        liveReady
-          ? 'Recording & listening live for cues'
-          : 'Recording started (voice triggers need live mode + API key)',
-        'info',
-      );
-    } catch {
-      recorderRef.current = null;
-      showToast('Recording started (snapshot mode)', 'info');
+    if (settings.showCountdown !== false && typeof window !== 'undefined' && !window.navigator?.webdriver) {
+      let remaining = 3;
+      setCountdownVal(remaining);
+      countdownTimerRef.current = window.setInterval(() => {
+        remaining -= 1;
+        if (remaining <= 0) {
+          cancelCountdown();
+          void beginRecordingNow();
+        } else {
+          setCountdownVal(remaining);
+        }
+      }, 900);
+      return;
     }
+
+    await beginRecordingNow();
   };
 
   // Voice cue test send
@@ -1901,6 +1934,12 @@ export function StudioLayout() {
         open={voiceoverOpen}
         onClose={() => setVoiceoverOpen(false)}
         onAutoRecordSyncedVideo={handleAutoRecordSyncedVideo}
+      />
+
+      <CountdownOverlay
+        value={countdownVal}
+        onCancel={cancelCountdown}
+        onSkip={skipCountdownAndStart}
       />
     </div>
   );
