@@ -953,6 +953,49 @@ function registerIpcHandlers(): void {
     );
   });
 
+  ipcMain.handle('cuepilot:get-readiness-status', async () => {
+    const normalizeStatus = (s: string) =>
+      s === 'granted' || s === 'denied' || s === 'not-determined' || s === 'restricted'
+        ? s
+        : 'unknown';
+    const micStatus =
+      process.platform === 'darwin'
+        ? normalizeStatus(systemPreferences.getMediaAccessStatus('microphone'))
+        : 'granted';
+    const cameraStatus =
+      process.platform === 'darwin'
+        ? normalizeStatus(systemPreferences.getMediaAccessStatus('camera'))
+        : 'granted';
+    const speechBin = process.platform === 'darwin' ? await resolveLocalSpeechBinary() : null;
+    return {
+      platform: process.platform,
+      micStatus,
+      cameraStatus,
+      nativeSpeechAvailable: Boolean(speechBin),
+    };
+  });
+
+  ipcMain.handle(
+    'cuepilot:open-os-permission-settings',
+    async (_e, pane: 'microphone' | 'camera' | 'speech') => {
+      if (process.platform === 'darwin') {
+        const urls = {
+          microphone: 'x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone',
+          camera: 'x-apple.systempreferences:com.apple.preference.security?Privacy_Camera',
+          speech: 'x-apple.systempreferences:com.apple.preference.security?Privacy_SpeechRecognition',
+        };
+        await shell.openExternal(urls[pane]);
+      } else if (process.platform === 'win32') {
+        const urls = {
+          microphone: 'ms-settings:privacy-microphone',
+          camera: 'ms-settings:privacy-webcam',
+          speech: 'ms-settings:privacy-speech',
+        };
+        await shell.openExternal(urls[pane]);
+      }
+    }
+  );
+
   ipcMain.handle('cuepilot:elevenlabs-list-voices', async () => {
     const apiKey = settings.elevenLabsApiKey?.trim() || process.env.ELEVENLABS_API_KEY?.trim() || '';
     if (!apiKey) {

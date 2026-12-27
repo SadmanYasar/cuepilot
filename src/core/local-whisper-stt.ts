@@ -10,6 +10,7 @@ export type LocalWhisperStatus = 'idle' | 'loading' | 'ready' | 'error';
 export interface LocalWhisperOptions {
   modelId?: string;
   onStatus?: (status: LocalWhisperStatus, detail?: string) => void;
+  onProgress?: (percent: number) => void;
   /** Optional dependency injection for unit tests. */
   pipelineLoader?: (task: string, model: string, opts?: Record<string, unknown>) => Promise<any>;
 }
@@ -39,6 +40,7 @@ export function wavBase64ToFloat32(wavBase64: string): Float32Array {
 export class LocalWhisperEngine {
   private readonly modelId: string;
   private readonly onStatus?: (status: LocalWhisperStatus, detail?: string) => void;
+  private readonly onProgress?: (percent: number) => void;
   private readonly pipelineLoader?: LocalWhisperOptions['pipelineLoader'];
   private transcriber: any = null;
   private loadingPromise: Promise<any> | null = null;
@@ -47,6 +49,7 @@ export class LocalWhisperEngine {
   constructor(opts?: LocalWhisperOptions) {
     this.modelId = opts?.modelId || 'onnx-community/whisper-tiny.en';
     this.onStatus = opts?.onStatus;
+    this.onProgress = opts?.onProgress;
     this.pipelineLoader = opts?.pipelineLoader;
   }
 
@@ -83,7 +86,13 @@ export class LocalWhisperEngine {
         this.transcriber = await loader('automatic-speech-recognition', this.modelId, {
           dtype: 'q8',
           device: 'wasm',
+          progress_callback: (ev: any) => {
+            if (typeof ev?.progress === 'number') {
+              this.onProgress?.(Math.min(100, Math.max(0, Math.round(ev.progress))));
+            }
+          },
         });
+        this.onProgress?.(100);
         this.setStatus('ready', 'Local Whisper ready');
         return this.transcriber;
       } catch (err: any) {

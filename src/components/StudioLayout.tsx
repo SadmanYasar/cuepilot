@@ -27,7 +27,7 @@ import { CuePilotLogo } from './CuePilotLogo';
 import { evaluateSpringCamera } from '../core/motion-engine';
 import { GazeTracker, shouldSuspendGaze } from '../core/gaze-tracker';
 import { LiveAudioMonitor } from '../core/live-audio-monitor';
-import { LocalWhisperEngine } from '../core/local-whisper-stt';
+import { LocalWhisperEngine, type LocalWhisperStatus } from '../core/local-whisper-stt';
 import {
   advanceSpokenWordIndex,
   findTriggeredCueId,
@@ -36,11 +36,12 @@ import {
 import { StudioRecorder } from '../core/recorder';
 import { StageOverlay } from './StageOverlay';
 import { Teleprompter } from './Teleprompter';
-import { TimelineEditor } from './TimelineEditor';
 import { VoiceoverModal } from './VoiceoverModal';
 import { CountdownOverlay } from './CountdownOverlay';
 import { WebcamPipOverlay } from './WebcamPipOverlay';
-import type { CompiledAction, ScriptCue, TTSSynthesisResult } from '../types/schema';
+import { ReadinessModal } from './ReadinessModal';
+import { EditExportView } from './EditExportView';
+import type { CompiledAction, ReadinessStatus, ScriptCue, TTSSynthesisResult } from '../types/schema';
 
 const STAGE_W = 1920;
 const STAGE_H = 1080;
@@ -204,7 +205,13 @@ export function StudioLayout() {
   const localSpeechActiveRef = useRef(false);
   const [localSpeechReady, setLocalSpeechReady] = useState(false);
   const localWhisperRef = useRef<LocalWhisperEngine | null>(null);
-  const [whisperReady, setWhisperReady] = useState(false);
+  const [whisperStatus, setWhisperStatus] = useState<LocalWhisperStatus>('idle');
+  const [whisperProgress, setWhisperProgress] = useState(0);
+  const whisperReady = whisperStatus === 'ready';
+  const [workspaceView, setWorkspaceView] = useState<'record' | 'edit'>('record');
+  const [readinessStatus, setReadinessStatus] = useState<ReadinessStatus | null>(null);
+  const [readinessOpen, setReadinessOpen] = useState(false);
+  const readinessAutoOpenedRef = useRef(false);
   const transcribeErrorShownRef = useRef(false);
   const [generatingScript, setGeneratingScript] = useState(false);
   const [voiceoverOpen, setVoiceoverOpen] = useState(false);
@@ -367,28 +374,75 @@ export function StudioLayout() {
     [scriptTokens],
   );
 
-  // Pre-load the offline Whisper ONNX model silently in the background on app launch
-  // (zero mic access) so it is already cached & warm long before the user ever presses Record!
+  // Readiness polling (mic, camera, native speech) + one-time first-run ReadinessModal
+  const refreshReadiness = useCallback(async () => {
+    if (!window.cuepilot?.getReadinessStatus) return;
+    try {
+      const next = await window.cuepilot.getReadinessStatus();
+      setReadinessStatus(next);
+      const isAutomated =
+        (typeof window !== 'undefined' && Boolean(window.navigator?.webdriver)) ||
+        (typeof navigator !== 'undefined' && /jsdom/i.test(navigator.userAgent || ''));
+      if (!isAutomated && !readinessAutoOpenedRef.current) {
+        const micOk = next.micStatus === 'granted';
+        const speechOk = Boolean(next.nativeSpeechAvailable || localWhisperRef.current?.getStatus() === 'ready');
+        if (!micOk || !speechOk) {
+          readinessAutoOpenedRef.current = true;
+          setReadinessOpen(true);
+        }
+      }
+    } catch {
+      // Ignore outside Electron
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshReadiness();
+    const onFocus = () => void refreshReadiness();
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
+  }, [refreshReadiness]);
+
+  const handleRequestMicFromReadiness = useCallback(async () => {
+    try {
+      await window.cuepilot?.ensureMicrophonePermission?.();
+    } finally {
+      await refreshReadiness();
+    }
+  }, [refreshReadiness]);
+
+  const ensureWhisperEngine = useCallback(() => {
+    if (!localWhisperRef.current) {
+      localWhisperRef.current = new LocalWhisperEngine({
+        onStatus: (status) => {
+          setWhisperStatus(status);
+          if (status === 'ready') setWhisperProgress(100);
+        },
+        onProgress: (pct) => {
+          setWhisperProgress(pct);
+        },
+      });
+    }
+    return localWhisperRef.current;
+  }, []);
+
+  const handleDownloadWhisper = useCallback(() => {
+    const engine = ensureWhisperEngine();
+    void engine.ensureLoaded();
+  }, [ensureWhisperEngine]);
+
+  // Pre-load the offline Whisper ONNX model silently in the background on non-macOS (or when native helper unavailable)
   useEffect(() => {
     if (typeof window === 'undefined' || window.navigator?.webdriver) return;
-    // Skip in vitest/jsdom unit test environments
     if (typeof navigator !== 'undefined' && /jsdom/i.test(navigator.userAgent || '')) return;
 
     const timer = window.setTimeout(() => {
-      if (!localWhisperRef.current) {
-        localWhisperRef.current = new LocalWhisperEngine({
-          onStatus: (status) => {
-            if (status === 'ready') {
-              setWhisperReady(true);
-            }
-          },
-        });
-      }
-      void localWhisperRef.current.ensureLoaded();
+      const engine = ensureWhisperEngine();
+      void engine.ensureLoaded();
     }, 1800);
 
     return () => window.clearTimeout(timer);
-  }, []);
+  }, [ensureWhisperEngine]);
 
   // Reset spoken word tracking when script changes or a new recording starts
   useEffect(() => {
@@ -926,8 +980,8 @@ export function StudioLayout() {
         : null;
       stopRecordingState(mergedSession?.durationMs ?? tts.durationMs, mergedSession);
       recorderRef.current = null;
-      showToast('Synced AI voiceover video recorded — ready to export 1080p MP4!', 'success');
-      setExportOpen(true);
+      showToast('Synced AI voiceover video recorded — ready to polish & export!', 'success');
+      setWorkspaceView('edit');
     } catch {
       stopRecordingState(tts.durationMs, null);
       recorderRef.current = null;
@@ -985,9 +1039,10 @@ export function StudioLayout() {
         stopRecordingState(mergedSession?.durationMs ?? recElapsedMs, mergedSession);
         recorderRef.current = null;
         showToast(
-          `Saved ${((mergedSession?.durationMs ?? recElapsedMs) / 1000).toFixed(1)}s recording`,
+          `Saved ${((mergedSession?.durationMs ?? recElapsedMs) / 1000).toFixed(1)}s recording — polish & export`,
           'success',
         );
+        setWorkspaceView('edit');
       } catch {
         stopRecordingState(recElapsedMs, null);
         recorderRef.current = null;
@@ -996,12 +1051,19 @@ export function StudioLayout() {
       return;
     }
 
+    // Ensure we are in Record view before starting a take
+    if (workspaceView !== 'record') {
+      setWorkspaceView('record');
+    }
+
     // Check microphone permission BEFORE starting recording so the recorder never sits running while the user toggles OS settings.
     if (window.cuepilot?.ensureMicrophonePermission) {
       try {
         const perm = await window.cuepilot.ensureMicrophonePermission();
         if (!perm.granted) {
-          showToast('Enable microphone permission in System Settings, then press Record again.', 'warning');
+          void refreshReadiness();
+          setReadinessOpen(true);
+          showToast('Enable microphone permission in Pre-Flight Readiness, then press Record.', 'warning');
           return;
         }
       } catch {
@@ -1097,12 +1159,18 @@ export function StudioLayout() {
     ? 'Move pointer over stage to preview spotlight'
     : gazeStatus;
 
+  const micReady = readinessStatus ? readinessStatus.micStatus === 'granted' : true;
+  const speechReadyForUi = Boolean(
+    readinessStatus?.nativeSpeechAvailable || localSpeechReady || whisperReady,
+  );
+  const coreReady = micReady && (readinessStatus ? speechReadyForUi : true);
+
   return (
     <div className="h-screen w-screen bg-[#121215] text-zinc-100 flex flex-col overflow-hidden">
       {/* Unified macOS Titlebar */}
       <header className="h-[46px] shrink-0 pr-3.5 pl-[88px] bg-[#141418]/90 backdrop-blur-xl border-b border-white/[0.07] flex items-center justify-between gap-4 app-drag select-none">
-        {/* Left: Calm wordmark + neutral segmented control */}
-        <div className="flex items-center gap-3.5 shrink-0">
+        {/* Left: Calm wordmark + Record | Edit segmented toggle */}
+        <div className="flex items-center gap-3 shrink-0">
           <div className="flex items-center gap-2">
             <CuePilotLogo size={18} className="shrink-0" />
             <span className="text-[13px] font-semibold tracking-[-0.015em] text-zinc-100">
@@ -1110,7 +1178,44 @@ export function StudioLayout() {
             </span>
           </div>
 
-          {experimentalGazeEnabled && (
+          <div className="inline-flex rounded-[8px] bg-white/[0.06] p-0.5 app-no-drag" role="tablist" aria-label="Studio workspace view">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={workspaceView === 'record'}
+              data-testid="tab-view-record"
+              onClick={() => setWorkspaceView('record')}
+              className={[
+                'px-2.5 py-1 rounded-[6px] text-[11.5px] font-medium transition-colors',
+                workspaceView === 'record'
+                  ? 'bg-white/[0.14] text-white shadow-sm'
+                  : 'text-zinc-400 hover:text-zinc-200',
+              ].join(' ')}
+            >
+              Record
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={workspaceView === 'edit'}
+              data-testid="tab-view-edit"
+              onClick={() => setWorkspaceView('edit')}
+              className={[
+                'px-2.5 py-1 rounded-[6px] text-[11.5px] font-medium transition-colors inline-flex items-center gap-1.5',
+                workspaceView === 'edit'
+                  ? 'bg-white/[0.14] text-white shadow-sm'
+                  : 'text-zinc-400 hover:text-zinc-200',
+              ].join(' ')}
+            >
+              <Film className="w-3 h-3 opacity-80" />
+              Edit
+              {hasTakeData && (
+                <span className="w-1.5 h-1.5 rounded-full bg-indigo-400" aria-hidden="true" />
+              )}
+            </button>
+          </div>
+
+          {experimentalGazeEnabled && workspaceView === 'record' && (
             <div className="inline-flex rounded-[8px] bg-white/[0.06] p-0.5 app-no-drag">
               <button
                 type="button"
@@ -1143,115 +1248,95 @@ export function StudioLayout() {
           )}
         </div>
 
-        {/* Center: Safari-style target URL pill */}
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            void handleNavigate(urlDraft);
-          }}
-          className="flex-1 max-w-[400px] w-full app-no-drag"
-        >
-          <div
-            className={[
-              'h-7 px-1.5 rounded-lg flex items-center gap-1 border transition-colors',
-              urlFocused
-                ? 'bg-[#0d0d10] border-indigo-400/50'
-                : 'bg-white/[0.05] hover:bg-white/[0.08] border-white/[0.06]',
-            ].join(' ')}
+        {/* Center: Safari-style target URL pill (Record view) or Edit header */}
+        {workspaceView === 'record' ? (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void handleNavigate(urlDraft);
+            }}
+            className="flex-1 max-w-[400px] w-full app-no-drag"
           >
-            <button
-              type="button"
-              onClick={() => defaultDemoUrl && void handleNavigate(defaultDemoUrl)}
-              className="p-1 rounded-md text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.07] shrink-0"
-              title="Open Sample App (Acme Cloud)"
-              aria-label="Open sample app"
-            >
-              <Home className="w-3 h-3" />
-            </button>
-            <input
-              ref={urlInputRef}
-              type="text"
-              value={displayAddress}
-              onFocus={() => {
-                setUrlFocused(true);
-                window.requestAnimationFrame(() => urlInputRef.current?.select());
-              }}
-              onBlur={() => setUrlFocused(false)}
-              onChange={(e) => setUrlDraft(e.target.value)}
-              placeholder="Enter website URL…"
-              className="flex-1 min-w-0 bg-transparent focus:outline-none text-[11.5px] text-center text-zinc-300 placeholder:text-zinc-500"
-              aria-label="Target page URL"
-            />
-            <button
-              type="button"
-              onClick={() => webviewRef.current?.reload?.()}
-              className="p-1 rounded-md text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.07] shrink-0"
-              title="Reload page"
-              aria-label="Reload page"
-            >
-              <RefreshCw className="w-3 h-3" />
-            </button>
-          </div>
-        </form>
-
-        {/* Right: Calm control cluster */}
-        <div className="flex items-center gap-2 shrink-0 app-no-drag">
-          {!isRecording && (
-            <button
-              type="button"
-              onClick={() => setVoiceoverOpen(true)}
-              data-testid="btn-ai-voiceover"
-              title="Generate ElevenLabs AI Voiceover, clone your voice, and auto-record synced video"
-              className="h-7 inline-flex items-center gap-1.5 px-2.5 rounded-lg bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-400/30 text-[11px] font-medium text-indigo-200 transition-colors"
-            >
-              <AudioLines className="w-3 h-3" />
-              <span className="hidden sm:inline">AI Voice</span>
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={() => setWebcamPipEnabled((v) => !v)}
-            data-testid="btn-webcam-pip"
-            title={webcamPipEnabled ? 'Turn off presenter camera bubble' : 'Show presenter webcam PiP bubble'}
-            className={[
-              'h-7 inline-flex items-center gap-1.5 px-2.5 rounded-lg text-[11px] font-medium border transition-colors',
-              webcamPipEnabled
-                ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-200 hover:bg-emerald-500/25'
-                : 'bg-white/[0.05] hover:bg-white/[0.1] border-white/[0.08] text-zinc-300',
-            ].join(' ')}
-          >
-            <Camera className="w-3 h-3" />
-            <span className="hidden lg:inline">Cam</span>
-          </button>
-          {!isRecording && (
-            <button
-              type="button"
-              onClick={() => setMicCheckActive((v) => !v)}
-              data-testid="btn-mic-check"
-              title={micCheckActive ? 'Stop mic check' : 'Test your microphone before recording'}
+            <div
               className={[
-                'h-7 inline-flex items-center gap-1.5 px-2.5 rounded-lg text-[11px] font-medium border transition-colors',
-                micCheckActive
-                  ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-200 hover:bg-emerald-500/25'
-                  : 'bg-white/[0.05] hover:bg-white/[0.1] border-white/[0.08] text-zinc-300',
+                'h-7 px-1.5 rounded-lg flex items-center gap-1 border transition-colors',
+                urlFocused
+                  ? 'bg-[#0d0d10] border-indigo-400/50'
+                  : 'bg-white/[0.05] hover:bg-white/[0.08] border-white/[0.06]',
               ].join(' ')}
             >
-              <Mic className={`w-3 h-3 ${micCheckActive && micRms >= 0.015 ? 'text-emerald-400' : ''}`} />
-              {micCheckActive ? (
-                <div className="w-8 h-1.5 rounded-full bg-white/15 overflow-hidden">
-                  <div
-                    className="h-full rounded-full transition-all duration-75"
-                    style={{
-                      width: `${Math.min(100, Math.round(micRms * 260))}%`,
-                      background: micRms >= 0.015 ? '#34d399' : '#818cf8',
-                    }}
-                  />
-                </div>
-              ) : (
-                <span className="hidden sm:inline">Mic</span>
-              )}
-            </button>
-          )}
+              <button
+                type="button"
+                onClick={() => defaultDemoUrl && void handleNavigate(defaultDemoUrl)}
+                className="p-1 rounded-md text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.07] shrink-0"
+                title="Open Sample App (Acme Cloud)"
+                aria-label="Open sample app"
+              >
+                <Home className="w-3 h-3" />
+              </button>
+              <input
+                ref={urlInputRef}
+                type="text"
+                value={displayAddress}
+                onFocus={() => {
+                  setUrlFocused(true);
+                  window.requestAnimationFrame(() => urlInputRef.current?.select());
+                }}
+                onBlur={() => setUrlFocused(false)}
+                onChange={(e) => setUrlDraft(e.target.value)}
+                placeholder="Enter website URL…"
+                className="flex-1 min-w-0 bg-transparent focus:outline-none text-[11.5px] text-center text-zinc-300 placeholder:text-zinc-500"
+                aria-label="Target page URL"
+              />
+              <button
+                type="button"
+                onClick={() => webviewRef.current?.reload?.()}
+                className="p-1 rounded-md text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.07] shrink-0"
+                title="Reload page"
+                aria-label="Reload page"
+              >
+                <RefreshCw className="w-3 h-3" />
+              </button>
+            </div>
+          </form>
+        ) : (
+          <div className="flex-1 flex items-center justify-center">
+            <span className="text-[11.5px] font-medium text-zinc-400">
+              Edit &amp; Export Studio
+            </span>
+          </div>
+        )}
+
+        {/* Right: Calm macOS control cluster (Readiness dot + Record + Settings) */}
+        <div className="flex items-center gap-2 shrink-0 app-no-drag">
+          <button
+            type="button"
+            onClick={() => {
+              void refreshReadiness();
+              setReadinessOpen(true);
+            }}
+            data-testid="btn-readiness"
+            title={
+              coreReady
+                ? 'Pre-Flight Readiness: Mic & Offline Speech ready'
+                : 'Pre-Flight Readiness: Click to finish Mic or Speech setup'
+            }
+            className="h-7 inline-flex items-center gap-1.5 px-2.5 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.07] text-[11px] font-medium text-zinc-300 transition-colors"
+          >
+            <span
+              className={`w-2 h-2 rounded-full ${
+                coreReady ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'
+              }`}
+            />
+            <span className="hidden sm:inline">
+              {whisperStatus === 'loading'
+                ? `Speech ${whisperProgress}%`
+                : coreReady
+                  ? 'Ready'
+                  : 'Setup'}
+            </span>
+          </button>
+
           <button
             type="button"
             onClick={() => void handleToggleRecord()}
@@ -1278,19 +1363,6 @@ export function StudioLayout() {
 
           <button
             type="button"
-            onClick={() => setExportOpen(true)}
-            data-testid="btn-export-mp4"
-            className="h-7 relative inline-flex items-center gap-1.5 px-3 rounded-lg bg-white/[0.07] hover:bg-white/[0.12] border border-white/[0.08] text-[11.5px] font-medium text-zinc-200"
-          >
-            <Film className="w-3 h-3 text-zinc-300" />
-            Export
-            {hasTakeData && (
-              <span className="w-1.5 h-1.5 rounded-full bg-indigo-400" aria-hidden="true" />
-            )}
-          </button>
-
-          <button
-            type="button"
             onClick={() => setSettingsOpen(true)}
             className="h-7 w-7 inline-flex items-center justify-center rounded-lg bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.06] text-zinc-400 hover:text-zinc-100"
             aria-label="Open settings"
@@ -1301,8 +1373,19 @@ export function StudioLayout() {
         </div>
       </header>
 
-      {/* Main Workspace */}
-      <div className="flex-1 min-h-0 flex overflow-hidden">
+      {/* Edit & Export Workspace */}
+      {workspaceView === 'edit' && (
+        <EditExportView onBackToRecord={() => setWorkspaceView('record')} />
+      )}
+
+      {/* Prepare & Record Workspace (kept mounted when hidden so <webview> preserves session state) */}
+      <div
+        className={
+          workspaceView === 'record'
+            ? 'flex-1 min-h-0 flex overflow-hidden'
+            : 'hidden'
+        }
+      >
         {/* Left Sidebar (336px) */}
         <aside className="w-[336px] shrink-0 bg-[#141418] border-r border-white/[0.07] flex flex-col overflow-hidden">
           {mode === 'scripted' ? (
@@ -1999,22 +2082,113 @@ export function StudioLayout() {
               </div>
             )}
           </main>
+
+          {/* Compact Pre-Flight Bar below the 16:9 stage */}
+          <div
+            data-testid="preflight-bar"
+            className="h-11 shrink-0 px-4 border-t border-white/[0.07] bg-[#121216]/90 backdrop-blur-md flex items-center justify-between gap-3"
+          >
+            <div className="flex items-center gap-2">
+              {!isRecording && (
+                <button
+                  type="button"
+                  onClick={() => setMicCheckActive((v) => !v)}
+                  data-testid="btn-mic-check"
+                  title={micCheckActive ? 'Stop mic check' : 'Test your microphone before recording'}
+                  className={[
+                    'h-7 inline-flex items-center gap-1.5 px-2.5 rounded-lg text-[11px] font-medium border transition-colors',
+                    micCheckActive
+                      ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-200 hover:bg-emerald-500/25'
+                      : 'bg-white/[0.05] hover:bg-white/[0.1] border-white/[0.08] text-zinc-300',
+                  ].join(' ')}
+                >
+                  <Mic className={`w-3 h-3 ${micCheckActive && micRms >= 0.015 ? 'text-emerald-400' : ''}`} />
+                  {micCheckActive ? (
+                    <div className="w-10 h-1.5 rounded-full bg-white/15 overflow-hidden">
+                      <div
+                        className="h-full rounded-full transition-all duration-75"
+                        style={{
+                          width: `${Math.min(100, Math.round(micRms * 260))}%`,
+                          background: micRms >= 0.015 ? '#34d399' : '#818cf8',
+                        }}
+                      />
+                    </div>
+                  ) : (
+                    <span>Mic Check</span>
+                  )}
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => setWebcamPipEnabled((v) => !v)}
+                data-testid="btn-webcam-pip"
+                title={webcamPipEnabled ? 'Turn off presenter camera bubble' : 'Show presenter webcam PiP bubble'}
+                className={[
+                  'h-7 inline-flex items-center gap-1.5 px-2.5 rounded-lg text-[11px] font-medium border transition-colors',
+                  webcamPipEnabled
+                    ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-200 hover:bg-emerald-500/25'
+                    : 'bg-white/[0.05] hover:bg-white/[0.1] border-white/[0.08] text-zinc-300',
+                ].join(' ')}
+              >
+                <Camera className="w-3 h-3" />
+                <span>Presenter Cam</span>
+              </button>
+
+              {!isRecording && (
+                <button
+                  type="button"
+                  onClick={() => setVoiceoverOpen(true)}
+                  data-testid="btn-ai-voiceover"
+                  title="Generate ElevenLabs AI Voiceover, clone your voice, and auto-record synced video"
+                  className="h-7 inline-flex items-center gap-1.5 px-2.5 rounded-lg bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-400/30 text-[11px] font-medium text-indigo-200 transition-colors"
+                >
+                  <AudioLines className="w-3 h-3" />
+                  <span>AI Voice</span>
+                </button>
+              )}
+            </div>
+
+            <div className="flex items-center gap-2 text-[11px]">
+              <button
+                type="button"
+                onClick={() => {
+                  void refreshReadiness();
+                  setReadinessOpen(true);
+                }}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.07] text-zinc-300 transition-colors"
+              >
+                <span
+                  className={`w-1.5 h-1.5 rounded-full ${
+                    speechReadyForUi
+                      ? 'bg-emerald-400'
+                      : whisperStatus === 'loading'
+                        ? 'bg-indigo-400 animate-pulse'
+                        : 'bg-amber-400'
+                  }`}
+                />
+                {speechReadyForUi
+                  ? 'Offline Speech Ready'
+                  : whisperStatus === 'loading'
+                    ? `Downloading Whisper (${whisperProgress}%)…`
+                    : 'Setup Offline Speech'}
+              </button>
+            </div>
+          </div>
         </div>
       </div>
 
-      {/* Collapsible Camera Timeline */}
-      <TimelineEditor
-        durationMs={recordingDurationMs}
-        events={timelineEvents}
-        keyframes={zoomKeyframes}
-        selectedKeyframeId={selectedKeyframeId}
-        playheadMs={playheadMs}
-        onSeek={(ms, scrubbing) => setPlayheadMs(ms, scrubbing)}
-        onSelectKeyframe={selectKeyframe}
-        onAddKeyframe={() => addZoomKeyframe()}
-        onUpdateKeyframe={updateZoomKeyframe}
-        onDeleteKeyframe={deleteZoomKeyframe}
+      <ReadinessModal
+        open={readinessOpen}
+        onClose={() => setReadinessOpen(false)}
+        status={readinessStatus}
+        whisperStatus={whisperStatus}
+        whisperProgress={whisperProgress}
+        onRefresh={() => void refreshReadiness()}
+        onRequestMic={() => void handleRequestMicFromReadiness()}
+        onDownloadWhisper={handleDownloadWhisper}
       />
+
       <VoiceoverModal
         open={voiceoverOpen}
         onClose={() => setVoiceoverOpen(false)}

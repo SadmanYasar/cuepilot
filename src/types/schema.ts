@@ -181,6 +181,14 @@ export interface RemotionBundleOptions {
   deviceFrame?: 'none' | 'browser' | 'phone' | 'macos';
 }
 
+export type WallpaperPreset =
+  | 'none'
+  | 'midnight'
+  | 'aurora'
+  | 'sunset'
+  | 'ocean'
+  | 'obsidian';
+
 export interface ExportOptions {
   springPreset: SpringPreset;
   cursorStyle: CursorStyle;
@@ -188,6 +196,18 @@ export interface ExportOptions {
   showClickRipples: boolean;
   fps: 60 | 30;
   outputPath?: string;
+  wallpaper?: WallpaperPreset;
+  paddingPx?: number;
+  borderRadiusPx?: number;
+  trimStartMs?: number;
+  trimEndMs?: number;
+}
+
+export interface ReadinessStatus {
+  platform: string;
+  micStatus: 'granted' | 'denied' | 'not-determined' | 'restricted' | 'unknown';
+  cameraStatus: 'granted' | 'denied' | 'not-determined' | 'restricted' | 'unknown';
+  nativeSpeechAvailable: boolean;
 }
 
 export interface ExportProgress {
@@ -304,6 +324,8 @@ export interface CuePilotAPI {
     voiceId?: string;
   }): Promise<{ result?: TTSSynthesisResult; error?: string }>;
   getDiagnostics(): Promise<string>;
+  getReadinessStatus(): Promise<ReadinessStatus>;
+  openOsPermissionSettings(pane: 'microphone' | 'camera' | 'speech'): Promise<void>;
   toggleDetachedTeleprompter(open: boolean): Promise<{ open: boolean }>;
   syncTeleprompterState(state: TeleprompterSyncState): void;
   onTeleprompterState(cb: (state: any) => void): () => void;

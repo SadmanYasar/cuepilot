@@ -9,6 +9,8 @@ import { SettingsModal } from '../src/components/SettingsModal';
 import { CountdownOverlay } from '../src/components/CountdownOverlay';
 import { WebcamPipOverlay } from '../src/components/WebcamPipOverlay';
 import { VoiceoverModal } from '../src/components/VoiceoverModal';
+import { ReadinessModal } from '../src/components/ReadinessModal';
+import { EditExportView } from '../src/components/EditExportView';
 
 describe('PR #22 runtime features & UI regressions', () => {
   beforeEach(() => {
@@ -160,5 +162,95 @@ describe('PR #22 runtime features & UI regressions', () => {
 
     expect(await findByText('My Cloned Voice (cloned)')).toBeTruthy();
     expect((getByTestId('select-elevenlabs-voice') as HTMLSelectElement).value).toBe('v-cloned');
+  });
+
+  it('ReadinessModal shows Mic & Offline Speech status, Whisper download progress, and Grant/Download actions', () => {
+    const onRequestMic = vi.fn();
+    const onDownloadWhisper = vi.fn();
+    const onRefresh = vi.fn();
+    const onClose = vi.fn();
+
+    const { getByTestId, getByText, rerender } = render(
+      <ReadinessModal
+        open={true}
+        onClose={onClose}
+        status={{
+          platform: 'win32',
+          micStatus: 'not-determined',
+          cameraStatus: 'not-determined',
+          nativeSpeechAvailable: false,
+        }}
+        whisperStatus="idle"
+        whisperProgress={0}
+        onRefresh={onRefresh}
+        onRequestMic={onRequestMic}
+        onDownloadWhisper={onDownloadWhisper}
+      />,
+    );
+
+    expect(getByTestId('readiness-modal')).toBeTruthy();
+    fireEvent.click(getByText('Grant'));
+    expect(onRequestMic).toHaveBeenCalledOnce();
+
+    fireEvent.click(getByTestId('btn-download-whisper'));
+    expect(onDownloadWhisper).toHaveBeenCalledOnce();
+
+    rerender(
+      <ReadinessModal
+        open={true}
+        onClose={onClose}
+        status={{
+          platform: 'win32',
+          micStatus: 'granted',
+          cameraStatus: 'granted',
+          nativeSpeechAvailable: false,
+        }}
+        whisperStatus="loading"
+        whisperProgress={62}
+        onRefresh={onRefresh}
+        onRequestMic={onRequestMic}
+        onDownloadWhisper={onDownloadWhisper}
+      />,
+    );
+    expect(getByText('62%')).toBeTruthy();
+
+    rerender(
+      <ReadinessModal
+        open={true}
+        onClose={onClose}
+        status={{
+          platform: 'darwin',
+          micStatus: 'granted',
+          cameraStatus: 'granted',
+          nativeSpeechAvailable: true,
+        }}
+        whisperStatus="ready"
+        whisperProgress={100}
+        onRefresh={onRefresh}
+        onRequestMic={onRequestMic}
+        onDownloadWhisper={onDownloadWhisper}
+      />,
+    );
+    expect(getByText('Start Recording')).toBeTruthy();
+  });
+
+  it('EditExportView renders wallpaper presets, padding/radius/trim controls, and TimelineEditor', () => {
+    act(() => {
+      useStudioStore.setState({
+        recordingDurationMs: 8000,
+        timelineEvents: [
+          { timestampMs: 1000, type: 'click', x: 400, y: 300, zoomLevel: 1.6 },
+        ],
+      });
+    });
+
+    const onBack = vi.fn();
+    const { getByTestId, getByText } = render(<EditExportView onBackToRecord={onBack} />);
+
+    expect(getByTestId('edit-export-view')).toBeTruthy();
+    expect(getByTestId('timeline-editor')).toBeTruthy();
+    expect(getByTestId('btn-edit-export-mp4')).toBeTruthy();
+    expect(getByText('Aurora')).toBeTruthy();
+    fireEvent.click(getByText('Aurora'));
   });
 });

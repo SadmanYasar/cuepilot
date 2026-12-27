@@ -613,15 +613,60 @@ export async function exportCinematicMp4(
   const { sessionId } = startRes;
 
   const totalDurationMs = Math.max(500, recording.durationMs);
+  const trimStartMs = clamp(options.trimStartMs ?? 0, 0, Math.max(0, totalDurationMs - 200));
+  const trimEndMs = clamp(
+    options.trimEndMs ?? totalDurationMs,
+    trimStartMs + 200,
+    totalDurationMs,
+  );
+  const exportDurationMs = Math.max(200, trimEndMs - trimStartMs);
   const frameStepMs = 1000 / fps;
-  const totalFrames = Math.max(1, Math.ceil((totalDurationMs / 1000) * fps));
+  const totalFrames = Math.max(1, Math.ceil((exportDurationMs / 1000) * fps));
+
+  const wallpaper = options.wallpaper ?? 'none';
+  const pad = clamp(options.paddingPx ?? 0, 0, 120);
+  const radius = clamp(options.borderRadiusPx ?? (pad > 0 ? 16 : 0), 0, 48);
+  const hasStyledFrame = wallpaper !== 'none' || pad > 0;
+  const innerX = hasStyledFrame ? pad : 0;
+  const innerY = hasStyledFrame ? pad : 0;
+  const innerW = width - innerX * 2;
+  const innerH = height - innerY * 2;
+  const frameScaleX = innerW / width;
+  const frameScaleY = innerH / height;
+
+  const wallpaperStops: Record<string, [string, string, string]> = {
+    none: ['#0b0b0e', '#0b0b0e', '#0b0b0e'],
+    midnight: ['#1e1b4b', '#312e81', '#0f172a'],
+    aurora: ['#064e3b', '#1d4ed8', '#4c1d95'],
+    sunset: ['#7c2d12', '#9d174d', '#312e81'],
+    ocean: ['#0f172a', '#0e7490', '#1e3a8a'],
+    obsidian: ['#18181b', '#27272a', '#09090b'],
+  };
+
+  const traceRoundedRect = (
+    c: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    r: number,
+  ) => {
+    const rr = Math.min(r, w / 2, h / 2);
+    c.beginPath();
+    c.moveTo(x + rr, y);
+    c.arcTo(x + w, y, x + w, y + h, rr);
+    c.arcTo(x + w, y + h, x, y + h, rr);
+    c.arcTo(x, y + h, x, y, rr);
+    c.arcTo(x, y, x + w, y, rr);
+    c.closePath();
+  };
 
   let cachedFrameKey: number | null = null;
   let cachedImg: HTMLImageElement | null = null;
 
   try {
     for (let i = 0; i < totalFrames; i++) {
-      const tMs = Math.min(totalDurationMs, i * frameStepMs);
+      const tMs = Math.min(trimEndMs, trimStartMs + i * frameStepMs);
 
       // Evaluate smooth spring camera at exact frame timestamp
       const cam = evaluateSpringCamera(keyframes, tMs, options.springPreset);
@@ -631,9 +676,34 @@ export async function exportCinematicMp4(
       const sx = clamp(cam.centerX - viewW / 2, 0, width - viewW);
       const sy = clamp(cam.centerY - viewH / 2, 0, height - viewH);
 
-      // Clear background
-      ctx.fillStyle = '#09090b';
-      ctx.fillRect(0, 0, width, height);
+      // Clear / paint wallpaper background
+      if (hasStyledFrame) {
+        const stops = wallpaperStops[wallpaper] ?? wallpaperStops.midnight;
+        const grad = ctx.createLinearGradient(0, 0, width, height);
+        grad.addColorStop(0, stops[0]);
+        grad.addColorStop(0.5, stops[1]);
+        grad.addColorStop(1, stops[2]);
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, width, height);
+
+        // Soft drop shadow behind framed recording
+        ctx.save();
+        ctx.shadowColor = 'rgba(0, 0, 0, 0.55)';
+        ctx.shadowBlur = 44;
+        ctx.shadowOffsetY = 18;
+        ctx.fillStyle = '#09090b';
+        traceRoundedRect(ctx, innerX, innerY, innerW, innerH, radius);
+        ctx.fill();
+        ctx.restore();
+
+        // Clip to rounded recording frame
+        ctx.save();
+        traceRoundedRect(ctx, innerX, innerY, innerW, innerH, radius);
+        ctx.clip();
+      } else {
+        ctx.fillStyle = '#09090b';
+        ctx.fillRect(0, 0, width, height);
+      }
 
       // Decode & draw transformed source frame
       if (videoEl) {
@@ -652,7 +722,7 @@ export async function exportCinematicMp4(
         const srcY = (sy / height) * natH;
         const srcW = (viewW / width) * natW;
         const srcH = (viewH / height) * natH;
-        ctx.drawImage(videoEl, srcX, srcY, srcW, srcH, 0, 0, width, height);
+        ctx.drawImage(videoEl, srcX, srcY, srcW, srcH, innerX, innerY, innerW, innerH);
       } else if (recording.capturedFrames.length > 0) {
         const nearest = findNearestFrame(recording.capturedFrames, tMs);
         if (nearest) {
@@ -667,26 +737,26 @@ export async function exportCinematicMp4(
             const srcY = (sy / height) * natH;
             const srcW = (viewW / width) * natW;
             const srcH = (viewH / height) * natH;
-            ctx.drawImage(cachedImg, srcX, srcY, srcW, srcH, 0, 0, width, height);
+            ctx.drawImage(cachedImg, srcX, srcY, srcW, srcH, innerX, innerY, innerW, innerH);
           }
         }
       } else {
         // Clean studio grid backdrop if no source frames were provided
         ctx.fillStyle = '#0f1016';
-        ctx.fillRect(0, 0, width, height);
+        ctx.fillRect(innerX, innerY, innerW, innerH);
       }
 
-      // Draw crisp vector cursor overlay + ripples transformed into zoomed space
+      // Draw crisp vector cursor overlay + ripples transformed into zoomed & framed space
       const cursorState = getCursorStateAtTime(
         recording.events,
         tMs,
         options.showClickRipples
       );
-      const screenCursorX = (cursorState.x - sx) * zoom;
-      const screenCursorY = (cursorState.y - sy) * zoom;
+      const screenCursorX = innerX + (cursorState.x - sx) * zoom * frameScaleX;
+      const screenCursorY = innerY + (cursorState.y - sy) * zoom * frameScaleY;
       const screenRipples = cursorState.ripples.map((r) => ({
-        x: (r.x - sx) * zoom,
-        y: (r.y - sy) * zoom,
+        x: innerX + (r.x - sx) * zoom * frameScaleX,
+        y: innerY + (r.y - sy) * zoom * frameScaleY,
         ageMs: r.ageMs,
       }));
 
@@ -695,10 +765,21 @@ export async function exportCinematicMp4(
         options.cursorStyle,
         screenCursorX,
         screenCursorY,
-        options.cursorScale,
+        options.cursorScale * frameScaleX,
         cursorState.clicking,
         screenRipples
       );
+
+      if (hasStyledFrame) {
+        ctx.restore();
+        // Crisp glass ring around the rounded frame
+        ctx.save();
+        traceRoundedRect(ctx, innerX, innerY, innerW, innerH, radius);
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        ctx.restore();
+      }
 
       // Stream JPEG frame bytes to Electron FFmpeg exporter
       const frameBytes = await canvasToJpegBytes(canvas, 0.88);

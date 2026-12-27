@@ -281,8 +281,9 @@ describe('CuePilot native macOS UX & layout audit', () => {
     expect(pos & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it('5. starts empty TimelineEditor collapsed (h-9) and auto-expands on + Add Zoom', () => {
+  it('5. starts empty TimelineEditor collapsed (h-9) in Edit mode and auto-expands on + Add Zoom', () => {
     const { getByTestId } = render(<App />);
+    fireEvent.click(getByTestId('tab-view-edit'));
     const timeline = getByTestId('timeline-editor');
     expect(timeline.className).toContain('h-9');
 
@@ -298,9 +299,18 @@ describe('CuePilot native macOS UX & layout audit', () => {
     expect(getByTestId('btn-test-glide')).toBeTruthy();
     expect(getByTestId('stage-cursor')).toBeTruthy();
     expect(getByTestId('btn-record')).toBeTruthy();
-    expect(getByTestId('btn-export-mp4')).toBeTruthy();
+    expect(getByTestId('btn-readiness')).toBeTruthy();
+    expect(getByTestId('tab-view-record')).toBeTruthy();
+    expect(getByTestId('tab-view-edit')).toBeTruthy();
+    expect(getByTestId('preflight-bar')).toBeTruthy();
     expect(getByTestId('stage-overlay')).toBeTruthy();
+
+    // Switch to Edit mode -> timeline-editor & export button appear
+    fireEvent.click(getByTestId('tab-view-edit'));
+    expect(getByTestId('edit-export-view')).toBeTruthy();
+    expect(getByTestId('btn-edit-export-mp4')).toBeTruthy();
     expect(getByTestId('timeline-editor')).toBeTruthy();
+    fireEvent.click(getByTestId('tab-view-record'));
 
     const mapBtn = getByTestId('btn-map-actions');
     expect(mapBtn.textContent).toContain('Map Actions');
@@ -343,6 +353,7 @@ describe('CuePilot native macOS UX & layout audit', () => {
 
   it('7. supports deleting zoom keyframes via inline ×, right-click, Delete/Backspace, and Clear', () => {
     const { getByTestId, queryAllByTitle, queryByTestId } = render(<App />);
+    fireEvent.click(getByTestId('tab-view-edit'));
 
     // Add 3 zoom keyframes
     fireEvent.click(getByTestId('btn-add-zoom'));

@@ -125,6 +125,11 @@ const api: CuePilotAPI = {
 
   getDiagnostics: () => ipcRenderer.invoke('cuepilot:get-diagnostics'),
 
+  getReadinessStatus: () => ipcRenderer.invoke('cuepilot:get-readiness-status'),
+
+  openOsPermissionSettings: (pane: 'microphone' | 'camera' | 'speech') =>
+    ipcRenderer.invoke('cuepilot:open-os-permission-settings', pane),
+
   updateSettings: (patch: Partial<StudioSettings>) =>
     ipcRenderer.invoke('cuepilot:update-settings', patch),
 
