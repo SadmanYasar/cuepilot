@@ -23,6 +23,7 @@ export interface ReadinessModalProps {
   whisperError?: string | null;
   onRefresh: () => void;
   onRequestMic: () => void;
+  onRequestNativeSpeech?: () => void;
   onDownloadWhisper: () => void;
 }
 
@@ -35,6 +36,7 @@ export function ReadinessModal({
   whisperError,
   onRefresh,
   onRequestMic,
+  onRequestNativeSpeech,
   onDownloadWhisper,
 }: ReadinessModalProps) {
   if (!open) return null;
@@ -127,22 +129,42 @@ export function ReadinessModal({
               <div className="flex items-start gap-2.5 min-w-0">
                 <Sparkles className={`w-4 h-4 mt-0.5 shrink-0 ${speechOk ? 'text-emerald-400' : 'text-indigo-300'}`} />
                 <div>
-                  <div className="text-xs font-medium text-zinc-100">Offline Speech Tracking</div>
+                  <div className="text-xs font-medium text-zinc-100">
+                    {isMac ? 'Real-Time Speech Tracking' : 'Offline Speech Tracking'}
+                  </div>
                   <div className="text-[11px] text-zinc-400">
                     {isMac && status?.nativeSpeechAvailable
-                      ? 'macOS on-device Speech Recognition ready (0 MB)'
+                      ? 'Apple Speech Recognition active (~80ms instant tracking)'
                       : whisperStatus === 'ready'
-                        ? 'Offline Whisper ONNX model cached & ready'
+                        ? isMac
+                          ? 'Whisper fallback ready (~1.5s) — enable macOS Speech for ~80ms instant tracking'
+                          : 'Offline Whisper ONNX model cached & ready'
                         : whisperStatus === 'loading'
                           ? `Downloading Whisper model (${whisperProgress}%)…`
                           : whisperStatus === 'error'
                             ? `Download failed: ${whisperError || 'check internet connection'}`
-                            : 'Download one-time ~40 MB offline model (works without macOS Speech TCC)'}
+                            : isMac
+                              ? 'Enable Apple Speech (~80ms real-time) or download Whisper fallback'
+                              : 'Download one-time ~75 MB offline model before recording'}
                   </div>
                 </div>
               </div>
 
-              {speechOk ? (
+              {isMac && status?.nativeSpeechAvailable ? (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 text-[11px] font-medium text-emerald-300 shrink-0">
+                  <CheckCircle2 className="w-3 h-3" />
+                  Instant
+                </span>
+              ) : isMac && onRequestNativeSpeech ? (
+                <button
+                  type="button"
+                  data-testid="btn-enable-macos-speech"
+                  onClick={onRequestNativeSpeech}
+                  className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-[11px] font-semibold text-zinc-950"
+                >
+                  Enable Instant
+                </button>
+              ) : speechOk ? (
                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 text-[11px] font-medium text-emerald-300 shrink-0">
                   <CheckCircle2 className="w-3 h-3" />
                   Ready

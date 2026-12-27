@@ -29,6 +29,8 @@ asarUnpack:
 extraResources:
   - from: scripts/macos-speech-helper.swift
     to: scripts/macos-speech-helper.swift
+  - from: scripts/speech-helper-Info.plist
+    to: scripts/speech-helper-Info.plist
 
 mac:
   category: public.app-category.video

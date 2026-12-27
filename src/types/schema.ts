@@ -325,6 +325,7 @@ export interface CuePilotAPI {
   }): Promise<{ result?: TTSSynthesisResult; error?: string }>;
   getDiagnostics(): Promise<string>;
   getReadinessStatus(): Promise<ReadinessStatus>;
+  requestNativeSpeechPermission(): Promise<{ granted: boolean; status: string }>;
   openOsPermissionSettings(pane: 'microphone' | 'camera' | 'speech'): Promise<void>;
   toggleDetachedTeleprompter(open: boolean): Promise<{ open: boolean }>;
   syncTeleprompterState(state: TeleprompterSyncState): void;

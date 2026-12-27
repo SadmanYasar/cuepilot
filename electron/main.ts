@@ -240,9 +240,15 @@ async function resolveLocalSpeechBinary(): Promise<string | null> {
   if (!swiftSrc) return null;
 
   const outBin = path.join(app.getPath('userData'), 'cuepilot-speech-helper');
+  const plistCandidates = [
+    path.join(process.cwd(), 'scripts', 'speech-helper-Info.plist'),
+    path.join(process.resourcesPath || '', 'scripts', 'speech-helper-Info.plist'),
+    path.join(__dirname, '..', 'scripts', 'speech-helper-Info.plist'),
+  ];
+  const plistPath = plistCandidates.find((p) => fs.existsSync(p));
   try {
     fs.mkdirSync(path.dirname(outBin), { recursive: true });
-    await execFileAsync('swiftc', [
+    const compileArgs = [
       '-O',
       swiftSrc,
       '-o',
@@ -253,7 +259,11 @@ async function resolveLocalSpeechBinary(): Promise<string | null> {
       'AVFoundation',
       '-framework',
       'Foundation',
-    ]);
+    ];
+    if (plistPath) {
+      compileArgs.push('-Xlinker', '-sectcreate', '-Xlinker', '__TEXT', '-Xlinker', '__info_plist', '-Xlinker', plistPath);
+    }
+    await execFileAsync('swiftc', compileArgs);
     return fs.existsSync(outBin) ? outBin : null;
   } catch (err) {
     console.warn('[cuepilot] Failed to compile macOS local speech helper:', err);
@@ -983,6 +993,32 @@ function registerIpcHandlers(): void {
       cameraStatus,
       nativeSpeechAvailable,
     };
+  });
+
+  ipcMain.handle('cuepilot:request-native-speech-permission', async () => {
+    if (process.platform !== 'darwin') {
+      return { granted: false, status: 'unsupported' };
+    }
+    const speechBin = await resolveLocalSpeechBinary();
+    if (!speechBin) {
+      return { granted: false, status: 'unavailable' };
+    }
+    try {
+      const { stdout } = await execFileAsync(speechBin, ['--request-auth'], { timeout: 35000 });
+      const parsed = JSON.parse(stdout.trim());
+      const status = String(parsed?.status || 'denied');
+      if (status === 'denied' || status === 'restricted') {
+        await shell.openExternal(
+          'x-apple.systempreferences:com.apple.preference.security?Privacy_SpeechRecognition',
+        );
+      }
+      return { granted: status === 'authorized', status };
+    } catch {
+      await shell.openExternal(
+        'x-apple.systempreferences:com.apple.preference.security?Privacy_SpeechRecognition',
+      );
+      return { granted: false, status: 'denied' };
+    }
   });
 
   ipcMain.handle(

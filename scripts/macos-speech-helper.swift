@@ -10,18 +10,30 @@ func emit(_ dict: [String: Any]) {
     }
 }
 
-// Parse optional --check-auth flag to report current TCC status without prompting or opening mic
+// Parse optional --check-auth or --request-auth flag
 let args = CommandLine.arguments
-if args.contains("--check-auth") {
-    let status: String
-    switch SFSpeechRecognizer.authorizationStatus() {
-    case .authorized: status = "authorized"
-    case .denied: status = "denied"
-    case .restricted: status = "restricted"
-    case .notDetermined: status = "not_determined"
-    @unknown default: status = "unknown"
+func statusString(_ s: SFSpeechRecognizerAuthorizationStatus) -> String {
+    switch s {
+    case .authorized: return "authorized"
+    case .denied: return "denied"
+    case .restricted: return "restricted"
+    case .notDetermined: return "not_determined"
+    @unknown default: return "unknown"
     }
-    emit(["status": status])
+}
+
+if args.contains("--check-auth") {
+    emit(["status": statusString(SFSpeechRecognizer.authorizationStatus())])
+    exit(0)
+}
+
+if args.contains("--request-auth") {
+    SFSpeechRecognizer.requestAuthorization { authStatus in
+        emit(["status": statusString(authStatus)])
+        exit(0)
+    }
+    RunLoop.main.run(until: Date(timeIntervalSinceNow: 30))
+    emit(["status": statusString(SFSpeechRecognizer.authorizationStatus())])
     exit(0)
 }
 
@@ -130,6 +142,10 @@ final class LocalSpeechStreamer {
 
         let req = SFSpeechAudioBufferRecognitionRequest()
         req.shouldReportPartialResults = true
+        req.taskHint = .dictation
+        if #available(macOS 13.0, *) {
+            req.addsPunctuation = false
+        }
         if #available(macOS 10.15, *), recognizer.supportsOnDeviceRecognition {
             req.requiresOnDeviceRecognition = true
         }

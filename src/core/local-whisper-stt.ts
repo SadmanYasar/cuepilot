@@ -64,9 +64,9 @@ export class GrowingSpeechWindow {
     voiceThreshold?: number;
   }) {
     this.sampleRate = opts?.sampleRate ?? 16000;
-    this.maxSamples = Math.round(this.sampleRate * (opts?.maxSeconds ?? 24));
+    this.maxSamples = Math.round(this.sampleRate * (opts?.maxSeconds ?? 10));
     this.overlapSamples = Math.round(this.sampleRate * (opts?.overlapSeconds ?? 1));
-    this.emitIntervalSamples = Math.round(this.sampleRate * (opts?.emitIntervalSeconds ?? 1.1));
+    this.emitIntervalSamples = Math.round(this.sampleRate * (opts?.emitIntervalSeconds ?? 0.65));
     this.voiceThreshold = opts?.voiceThreshold ?? 0.005;
   }
 

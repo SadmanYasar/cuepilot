@@ -420,6 +420,22 @@ export function StudioLayout() {
     }
   }, [refreshReadiness]);
 
+  const handleRequestNativeSpeechFromReadiness = useCallback(async () => {
+    try {
+      const res = await window.cuepilot?.requestNativeSpeechPermission?.();
+      if (res?.granted) {
+        showToast('Apple Speech Recognition enabled (~80ms real-time tracking)!', 'success');
+      } else {
+        showToast(
+          'Enable Speech Recognition in System Settings → Privacy & Security → Speech Recognition, then click Refresh.',
+          'warning',
+        );
+      }
+    } finally {
+      await refreshReadiness();
+    }
+  }, [refreshReadiness, showToast]);
+
   const ensureWhisperEngine = useCallback(() => {
     if (!localWhisperRef.current) {
       localWhisperRef.current = new LocalWhisperEngine({
@@ -2214,6 +2230,7 @@ export function StudioLayout() {
         whisperError={whisperError}
         onRefresh={() => void refreshReadiness()}
         onRequestMic={() => void handleRequestMicFromReadiness()}
+        onRequestNativeSpeech={() => void handleRequestNativeSpeechFromReadiness()}
         onDownloadWhisper={handleDownloadWhisper}
       />
 

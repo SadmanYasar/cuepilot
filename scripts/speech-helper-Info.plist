@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleIdentifier</key>
+  <string>com.cuepilot.speech-helper</string>
+  <key>CFBundleName</key>
+  <string>CuePilot Speech Helper</string>
+  <key>CFBundleVersion</key>
+  <string>1</string>
+  <key>CFBundleShortVersionString</key>
+  <string>1.0</string>
+  <key>NSMicrophoneUsageDescription</key>
+  <string>CuePilot needs microphone access to track your voice against your teleprompter script in real time.</string>
+  <key>NSSpeechRecognitionUsageDescription</key>
+  <string>CuePilot uses macOS Speech Recognition to highlight words on your teleprompter in real time as you speak.</string>
+</dict>
+</plist>

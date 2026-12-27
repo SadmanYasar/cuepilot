@@ -127,6 +127,9 @@ const api: CuePilotAPI = {
 
   getReadinessStatus: () => ipcRenderer.invoke('cuepilot:get-readiness-status'),
 
+  requestNativeSpeechPermission: () =>
+    ipcRenderer.invoke('cuepilot:request-native-speech-permission'),
+
   openOsPermissionSettings: (pane: 'microphone' | 'camera' | 'speech') =>
     ipcRenderer.invoke('cuepilot:open-os-permission-settings', pane),
 
