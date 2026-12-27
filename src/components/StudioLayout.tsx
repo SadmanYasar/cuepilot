@@ -370,9 +370,19 @@ export function StudioLayout() {
     setSpokenWordIndex(-1);
   }, [scriptMarkdown]);
 
-  // Primary: 100% free, local on-device macOS Speech Recognition while recording in Scripted Mode
+  const isRecordingRef = useRef(isRecording);
+  isRecordingRef.current = isRecording;
+
+  // Primary: 100% free, local on-device macOS Speech Recognition
+  // Pre-warms during the 3-2-1 countdown so speech detection is already hot at millisecond 0 of recording!
+  const speechShouldRun =
+    (isRecording || countdownVal !== null) &&
+    !teleprompterPaused &&
+    mode === 'scripted' &&
+    scriptTokens.length > 0;
+
   useEffect(() => {
-    if (!isRecording || teleprompterPaused || mode !== 'scripted' || scriptTokens.length === 0) {
+    if (!speechShouldRun) {
       localSpeechActiveRef.current = false;
       void window.cuepilot?.stopLocalSpeechRecognizer?.();
       return;
@@ -386,7 +396,10 @@ export function StudioLayout() {
         localSpeechActiveRef.current = true;
       } else if (ev.event === 'transcript' && ev.text) {
         localSpeechActiveRef.current = true;
-        applySpokenTranscript(ev.text);
+        // Only highlight words & trigger cues once recording actually begins (ignore countdown pre-warm audio)
+        if (isRecordingRef.current) {
+          applySpokenTranscript(ev.text);
+        }
       } else if (ev.event === 'error') {
         localSpeechActiveRef.current = false;
         if (ev.message) {
@@ -408,10 +421,12 @@ export function StudioLayout() {
       off?.();
       void window.cuepilot?.stopLocalSpeechRecognizer?.();
     };
-  }, [isRecording, teleprompterPaused, mode, scriptTokens, applySpokenTranscript, showToast]);
+  }, [speechShouldRun, scriptTokens, applySpokenTranscript, showToast]);
 
-  // Optional browser Web Speech API fallback (works in Chrome; Electron uses local macOS speech above)
+  // Browser-only Web Speech API fallback (skipped in Electron where Google Speech API key is absent,
+  // avoiding chunked_data_pipe_upload_data_stream Error -2 log spam)
   useEffect(() => {
+    if (typeof window.cuepilot?.startLocalSpeechRecognizer === 'function') return;
     if (!isRecording || teleprompterPaused || mode !== 'scripted' || scriptTokens.length === 0) {
       return;
     }
