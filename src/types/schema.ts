@@ -241,6 +241,7 @@ export interface CuePilotAPI {
   navigate(url: string): Promise<{ ok: boolean; url: string }>;
   getElementsInRadius(x: number, y: number, radiusPx: number): Promise<GazeCandidate[]>;
   pickElement(): Promise<{ selector: string; boundingBox: BoundingBox; label: string } | null>;
+  cancelPickElement(): Promise<void>;
   testGlideClick(selectorOrCoords?: {
     selector?: string;
     x?: number;

@@ -208,6 +208,19 @@ export function StudioLayout() {
   const [voiceoverOpen, setVoiceoverOpen] = useState(false);
   const [webcamPipEnabled, setWebcamPipEnabled] = useState(false);
   const [pickingInsertKind, setPickingInsertKind] = useState<'click' | 'zoom' | 'type' | null>(null);
+
+  // Cancel active on-page element picker when pressing Escape in the Studio host window
+  useEffect(() => {
+    if (!pickingInsertKind) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        void window.cuepilot?.cancelPickElement?.();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [pickingInsertKind]);
   const [countdownVal, setCountdownVal] = useState<number | null>(null);
   const countdownTimerRef = useRef<number | null>(null);
   const [urlDraft, setUrlDraft] = useState('');
@@ -1431,8 +1444,17 @@ export function StudioLayout() {
                       </button>
                     </div>
                     {pickingInsertKind && (
-                      <div className="px-2.5 py-1.5 rounded-lg bg-indigo-500/15 border border-indigo-400/35 text-[11px] text-indigo-200">
-                        Click any element on the page to target your <strong>{pickingInsertKind}</strong> action (Esc to cancel).
+                      <div className="px-2.5 py-1.5 rounded-lg bg-indigo-500/15 border border-indigo-400/35 text-[11px] text-indigo-200 flex items-center justify-between gap-2">
+                        <span>
+                          Click any element on the page to target <strong>{pickingInsertKind}</strong>.
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => void window.cuepilot?.cancelPickElement?.()}
+                          className="shrink-0 px-2 py-0.5 rounded bg-white/10 hover:bg-white/20 text-[10.5px] font-medium text-white"
+                        >
+                          Cancel (Esc)
+                        </button>
                       </div>
                     )}
                   </div>

@@ -534,6 +534,7 @@ export class CDPController {
           document.removeEventListener('mousemove', onMove, true);
           document.removeEventListener('click', onClick, true);
           document.removeEventListener('keydown', onKeyDown, true);
+          delete (window as unknown as Record<string, unknown>).__CUEPILOT_CANCEL_PICK__;
           overlay.remove();
           badge.remove();
         };
@@ -587,11 +588,29 @@ export class CDPController {
           }
         };
 
+        (window as unknown as Record<string, unknown>).__CUEPILOT_CANCEL_PICK__ = () => {
+          cleanup();
+          resolve(null);
+        };
+
         document.addEventListener('mousemove', onMove, true);
         document.addEventListener('click', onClick, true);
         document.addEventListener('keydown', onKeyDown, true);
       });
     });
+  }
+
+  public async cancelPickElement(): Promise<void> {
+    const wc = this.getAttachedWebContents();
+    if (!wc || wc.isDestroyed()) return;
+    try {
+      await wc.executeJavaScript(
+        `if (typeof window.__CUEPILOT_CANCEL_PICK__ === 'function') { window.__CUEPILOT_CANCEL_PICK__(); }`,
+        true
+      );
+    } catch {
+      // ignore if page navigated or closed
+    }
   }
 
   public async resolveSelectorBox(selector: string): Promise<BoundingBox | null> {

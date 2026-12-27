@@ -512,6 +512,10 @@ function registerIpcHandlers(): void {
     return cdpController.pickElement();
   });
 
+  ipcMain.handle('cuepilot:cancel-pick-element', async () => {
+    await cdpController?.cancelPickElement();
+  });
+
   ipcMain.handle(
     'cuepilot:test-glide-click',
     async (

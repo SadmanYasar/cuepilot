@@ -24,6 +24,8 @@ const api: CuePilotAPI = {
 
   pickElement: () => ipcRenderer.invoke('cuepilot:pick-element'),
 
+  cancelPickElement: () => ipcRenderer.invoke('cuepilot:cancel-pick-element'),
+
   testGlideClick: (selectorOrCoords?: {
     selector?: string;
     x?: number;
