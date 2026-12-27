@@ -23,6 +23,7 @@ import { checkForUpdates } from './updater';
 import { compileScriptCues } from '../src/core/prep-engine';
 import { executeChoreographedAction } from '../src/core/motion-engine';
 import { DecisionsConductor } from '../src/core/decisions-client';
+import { ElevenLabsTTSProvider } from '../src/core/tts-provider';
 import type {
   BoundingBox,
   CompiledAction,
@@ -945,6 +946,120 @@ function registerIpcHandlers(): void {
   ipcMain.handle('cuepilot:stop-local-speech', async () => {
     stopLocalSpeechProcess();
   });
+
+  ipcMain.handle('cuepilot:elevenlabs-list-voices', async () => {
+    const apiKey = settings.elevenLabsApiKey?.trim() || process.env.ELEVENLABS_API_KEY?.trim() || '';
+    if (!apiKey) {
+      return { voices: [], error: 'Add your ELEVENLABS_API_KEY in Studio Settings first.' };
+    }
+    try {
+      const res = await fetch('https://api.elevenlabs.io/v1/voices', {
+        headers: { 'xi-api-key': apiKey },
+      });
+      if (!res.ok) {
+        const errText = await res.text().catch(() => '');
+        return { voices: [], error: `ElevenLabs error (${res.status}): ${errText.slice(0, 160)}` };
+      }
+      const json: any = await res.json();
+      const rawVoices: any[] = Array.isArray(json?.voices) ? json.voices : [];
+      const voices = rawVoices
+        .map((v) => ({
+          voiceId: String(v.voice_id || ''),
+          name: String(v.name || 'Unnamed Voice'),
+          category: v.category ? String(v.category) : undefined,
+          previewUrl: v.preview_url ? String(v.preview_url) : undefined,
+        }))
+        .filter((v) => v.voiceId)
+        .sort((a, b) => {
+          const aPersonal = a.category === 'cloned' || a.category === 'generated' ? 0 : 1;
+          const bPersonal = b.category === 'cloned' || b.category === 'generated' ? 0 : 1;
+          if (aPersonal !== bPersonal) return aPersonal - bPersonal;
+          return a.name.localeCompare(b.name);
+        });
+      return { voices };
+    } catch (err: any) {
+      return { voices: [], error: err?.message || String(err) };
+    }
+  });
+
+  ipcMain.handle(
+    'cuepilot:elevenlabs-clone-voice',
+    async (
+      _e,
+      payload: { name: string; audioBase64: string; mimeType?: string; description?: string }
+    ) => {
+      const apiKey = settings.elevenLabsApiKey?.trim() || process.env.ELEVENLABS_API_KEY?.trim() || '';
+      if (!apiKey) {
+        return { error: 'Add your ELEVENLABS_API_KEY in Studio Settings first.' };
+      }
+      try {
+        const cleaned = payload.audioBase64.replace(/^data:audio\/[^;]+;base64,/, '').trim();
+        const audioBuf = Buffer.from(cleaned, 'base64');
+        if (audioBuf.byteLength < 1024) {
+          return { error: 'Voice sample is too short. Record or upload at least 10 seconds of clear speech.' };
+        }
+        const mime = payload.mimeType || 'audio/webm';
+        const ext = mime.includes('mpeg') || mime.includes('mp3') ? 'mp3' : mime.includes('wav') ? 'wav' : 'webm';
+        const form = new FormData();
+        form.append('name', payload.name.trim() || 'My CuePilot Voice');
+        if (payload.description) {
+          form.append('description', payload.description);
+        }
+        form.append(
+          'files',
+          new Blob([audioBuf], { type: mime }),
+          `voice-sample.${ext}`
+        );
+
+        const res = await fetch('https://api.elevenlabs.io/v1/voices/add', {
+          method: 'POST',
+          headers: { 'xi-api-key': apiKey },
+          body: form,
+        });
+        if (!res.ok) {
+          const errText = await res.text().catch(() => '');
+          return { error: `Voice cloning failed (${res.status}): ${errText.slice(0, 180)}` };
+        }
+        const json: any = await res.json();
+        const voiceId = String(json?.voice_id || '');
+        if (!voiceId) {
+          return { error: 'ElevenLabs did not return a voice_id.' };
+        }
+        settings = { ...settings, elevenLabsVoiceId: voiceId };
+        persistSettingsToDisk();
+        return {
+          voice: {
+            voiceId,
+            name: payload.name.trim() || 'My CuePilot Voice',
+            category: 'cloned',
+          },
+        };
+      } catch (err: any) {
+        return { error: err?.message || String(err) };
+      }
+    }
+  );
+
+  ipcMain.handle(
+    'cuepilot:elevenlabs-synthesize',
+    async (_e, payload: { scriptMarkdown: string; cues: ScriptCue[]; voiceId?: string }) => {
+      const apiKey = settings.elevenLabsApiKey?.trim() || process.env.ELEVENLABS_API_KEY?.trim() || '';
+      if (!apiKey) {
+        return { error: 'Add your ELEVENLABS_API_KEY in Studio Settings first.' };
+      }
+      const voiceId = payload.voiceId?.trim() || settings.elevenLabsVoiceId?.trim() || '21m00Tcm4TlvDq8ikWAM';
+      try {
+        const provider = new ElevenLabsTTSProvider({ apiKey, voiceId });
+        const result = await provider.synthesizeWithTimestamps(payload.scriptMarkdown, payload.cues, {
+          apiKey,
+          voiceId,
+        });
+        return { result };
+      } catch (err: any) {
+        return { error: err?.message || String(err) };
+      }
+    }
+  );
 
   ipcMain.handle('cuepilot:update-settings', async (_e, patch: Partial<StudioSettings>) => {
     settings = { ...settings, ...patch, cdpPort: activeCdpPort };

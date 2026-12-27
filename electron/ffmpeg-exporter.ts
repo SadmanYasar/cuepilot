@@ -78,10 +78,17 @@ export class FFmpegExporter {
 
     let audioTempPath: string | undefined;
     if (opts.audioWebmBase64) {
+      const mimeMatch = opts.audioWebmBase64.match(/^data:audio\/([^;]+);base64,/i);
+      const ext =
+        mimeMatch?.[1]?.includes('mpeg') || mimeMatch?.[1]?.includes('mp3')
+          ? 'mp3'
+          : mimeMatch?.[1]?.includes('wav')
+            ? 'wav'
+            : 'webm';
       const cleaned = opts.audioWebmBase64.replace(/^data:audio\/[^;]+;base64,/, '').trim();
       const audioBuf = cleaned ? Buffer.from(cleaned, 'base64') : Buffer.alloc(0);
       if (audioBuf.byteLength > 128) {
-        audioTempPath = path.join(os.tmpdir(), `cuepilot-audio-${sessionId}.webm`);
+        audioTempPath = path.join(os.tmpdir(), `cuepilot-audio-${sessionId}.${ext}`);
         fs.writeFileSync(audioTempPath, audioBuf);
       }
     }

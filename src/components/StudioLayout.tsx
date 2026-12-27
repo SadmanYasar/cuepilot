@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AudioLines,
   CheckCircle2,
   Circle,
   Crosshair,
@@ -33,7 +34,8 @@ import { StudioRecorder } from '../core/recorder';
 import { StageOverlay } from './StageOverlay';
 import { Teleprompter } from './Teleprompter';
 import { TimelineEditor } from './TimelineEditor';
-import type { CompiledAction, ScriptCue } from '../types/schema';
+import { VoiceoverModal } from './VoiceoverModal';
+import type { CompiledAction, ScriptCue, TTSSynthesisResult } from '../types/schema';
 
 const STAGE_W = 1920;
 const STAGE_H = 1080;
@@ -195,6 +197,7 @@ export function StudioLayout() {
   const localSpeechActiveRef = useRef(false);
   const transcribeErrorShownRef = useRef(false);
   const [generatingScript, setGeneratingScript] = useState(false);
+  const [voiceoverOpen, setVoiceoverOpen] = useState(false);
   const [urlDraft, setUrlDraft] = useState('');
   const [urlFocused, setUrlFocused] = useState(false);
   const [simInput, setSimInput] = useState('');
@@ -709,6 +712,101 @@ export function StudioLayout() {
     });
   };
 
+  // Automated synced video recording driven by ElevenLabs TTS audio + aligned cue timestamps
+  const handleAutoRecordSyncedVideo = async (tts: TTSSynthesisResult) => {
+    if (isRecording) {
+      showToast('Stop the current recording before generating a synced AI video.', 'warning');
+      return;
+    }
+
+    let audioBlob: Blob | undefined;
+    let audioUrl: string | null = null;
+    if (tts.audioBase64) {
+      const cleaned = tts.audioBase64.replace(/^data:audio\/[^;]+;base64,/, '');
+      const bytes = Uint8Array.from(atob(cleaned), (c) => c.charCodeAt(0));
+      audioBlob = new Blob([bytes], { type: tts.mimeType || 'audio/mpeg' });
+      audioUrl = URL.createObjectURL(audioBlob);
+    }
+
+    resetBeatProgress();
+    setSpokenWordIndex(-1);
+    spokenFiredCuesRef.current.clear();
+
+    const startMs = Date.now();
+    startRecordingState(startMs);
+    const wcId = webviewRef.current?.getWebContentsId?.() ?? 0;
+    const rec = new StudioRecorder();
+    recorderRef.current = rec;
+    try {
+      await rec.start(wcId);
+    } catch {
+      // Snapshot/fallback recording still works
+    }
+
+    showToast(
+      `Auto-recording synced ${(tts.durationMs / 1000).toFixed(1)}s demo with ElevenLabs voiceover…`,
+      'info',
+    );
+
+    const timers: number[] = [];
+    const actionsByCue = new Map(
+      useStudioStore.getState().compiledActions.map((a) => [a.cueId, a]),
+    );
+    for (const ct of tts.cueTimestamps) {
+      const action = actionsByCue.get(ct.cueId);
+      if (!action) continue;
+      const delay = Math.max(150, ct.timestampMs);
+      timers.push(
+        window.setTimeout(() => {
+          void useStudioStore.getState().executeAction(action, { advanceBeat: true });
+        }, delay),
+      );
+    }
+
+    const totalMs = Math.max(1800, tts.durationMs + 450);
+    await new Promise<void>((resolve) => {
+      let settled = false;
+      const done = () => {
+        if (settled) return;
+        settled = true;
+        resolve();
+      };
+      if (audioUrl) {
+        const audio = new Audio(audioUrl);
+        audio.onended = () => window.setTimeout(done, 350);
+        audio.onerror = () => window.setTimeout(done, totalMs);
+        void audio.play().catch(() => {
+          window.setTimeout(done, totalMs);
+        });
+      }
+      window.setTimeout(done, totalMs + 1200);
+    });
+
+    for (const t of timers) window.clearTimeout(t);
+    if (audioUrl) URL.revokeObjectURL(audioUrl);
+
+    try {
+      const session = await recorderRef.current?.stop();
+      const storeEvents = useStudioStore.getState().timelineEvents;
+      const mergedSession = session
+        ? {
+            ...session,
+            durationMs: Math.max(session.durationMs, tts.durationMs),
+            audioBlob: audioBlob ?? session.audioBlob,
+            events: session.events.length >= storeEvents.length ? session.events : storeEvents,
+          }
+        : null;
+      stopRecordingState(mergedSession?.durationMs ?? tts.durationMs, mergedSession);
+      recorderRef.current = null;
+      showToast('Synced AI voiceover video recorded — ready to export 1080p MP4!', 'success');
+      setExportOpen(true);
+    } catch {
+      stopRecordingState(tts.durationMs, null);
+      recorderRef.current = null;
+      showToast('Auto-recording finished', 'info');
+    }
+  };
+
   // Start / stop clean viewport recording
   const handleToggleRecord = async () => {
     if (isRecording) {
@@ -939,6 +1037,18 @@ export function StudioLayout() {
 
         {/* Right: Calm control cluster */}
         <div className="flex items-center gap-2 shrink-0 app-no-drag">
+          {!isRecording && (
+            <button
+              type="button"
+              onClick={() => setVoiceoverOpen(true)}
+              data-testid="btn-ai-voiceover"
+              title="Generate ElevenLabs AI Voiceover, clone your voice, and auto-record synced video"
+              className="h-7 inline-flex items-center gap-1.5 px-2.5 rounded-lg bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-400/30 text-[11px] font-medium text-indigo-200 transition-colors"
+            >
+              <AudioLines className="w-3 h-3" />
+              <span className="hidden sm:inline">AI Voice</span>
+            </button>
+          )}
           {!isRecording && (
             <button
               type="button"
@@ -1689,6 +1799,11 @@ export function StudioLayout() {
         onAddKeyframe={() => addZoomKeyframe()}
         onUpdateKeyframe={updateZoomKeyframe}
         onDeleteKeyframe={deleteZoomKeyframe}
+      />
+      <VoiceoverModal
+        open={voiceoverOpen}
+        onClose={() => setVoiceoverOpen(false)}
+        onAutoRecordSyncedVideo={handleAutoRecordSyncedVideo}
       />
     </div>
   );

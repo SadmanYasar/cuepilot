@@ -106,6 +106,21 @@ const api: CuePilotAPI = {
     return () => ipcRenderer.removeListener('cuepilot:local-speech-event', handler);
   },
 
+  listElevenLabsVoices: () => ipcRenderer.invoke('cuepilot:elevenlabs-list-voices'),
+
+  cloneElevenLabsVoice: (payload: {
+    name: string;
+    audioBase64: string;
+    mimeType?: string;
+    description?: string;
+  }) => ipcRenderer.invoke('cuepilot:elevenlabs-clone-voice', payload),
+
+  synthesizeElevenLabsSpeech: (payload: {
+    scriptMarkdown: string;
+    cues: ScriptCue[];
+    voiceId?: string;
+  }) => ipcRenderer.invoke('cuepilot:elevenlabs-synthesize', payload),
+
   updateSettings: (patch: Partial<StudioSettings>) =>
     ipcRenderer.invoke('cuepilot:update-settings', patch),
 

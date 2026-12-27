@@ -13,6 +13,7 @@ export function SettingsModal() {
 
   const [draft, setDraft] = useState<StudioSettings>(settings);
   const [showKey, setShowKey] = useState(false);
+  const [showElevenKey, setShowElevenKey] = useState(false);
   const [micDevices, setMicDevices] = useState<MediaDeviceInfo[]>([]);
   const [testingMic, setTestingMic] = useState(false);
   const [testRms, setTestRms] = useState(0);
@@ -123,6 +124,8 @@ export function SettingsModal() {
       showGazeHud: draft.showGazeHud,
       experimentalGazeMode: Boolean(draft.experimentalGazeMode),
       micDeviceId: draft.micDeviceId || '',
+      elevenLabsApiKey: (draft.elevenLabsApiKey || '').trim(),
+      elevenLabsVoiceId: (draft.elevenLabsVoiceId || '').trim(),
     });
     showToast('Studio settings saved', 'success');
     setOpen(false);
@@ -184,6 +187,32 @@ export function SettingsModal() {
                 aria-label="Toggle API key visibility"
               >
                 {showKey ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+              </button>
+            </div>
+          </label>
+
+          {/* ElevenLabs API Key */}
+          <label className="block space-y-1.5">
+            <span className="flex items-center gap-1.5 text-xs font-medium text-zinc-300">
+              <KeyRound className="w-3.5 h-3.5 text-indigo-400" />
+              ELEVENLABS_API_KEY
+            </span>
+            <div className="relative flex items-center">
+              <input
+                type={showElevenKey ? 'text' : 'password'}
+                data-testid="input-elevenlabs-key"
+                value={draft.elevenLabsApiKey || ''}
+                onChange={(e) => setDraft({ ...draft, elevenLabsApiKey: e.target.value })}
+                placeholder="sk_... (for AI Voiceover, Voice Selection & Voice Cloning)"
+                className="w-full px-3 py-2 pr-9 rounded-lg bg-[#18181b] border border-white/[0.1] focus:border-indigo-500/60 focus:outline-none text-xs font-mono-tabular text-zinc-100 placeholder:text-zinc-600"
+              />
+              <button
+                type="button"
+                onClick={() => setShowElevenKey((v) => !v)}
+                className="absolute right-2.5 text-zinc-500 hover:text-zinc-200"
+                aria-label="Toggle ElevenLabs API key visibility"
+              >
+                {showElevenKey ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
               </button>
             </div>
           </label>

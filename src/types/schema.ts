@@ -218,6 +218,13 @@ export interface LocalSpeechEvent {
   message?: string;
 }
 
+export interface ElevenLabsVoice {
+  voiceId: string;
+  name: string;
+  category?: string;
+  previewUrl?: string;
+}
+
 export interface CuePilotAPI {
   attachWebview(webContentsId: number): Promise<{ ok: boolean; url: string; defaultDemoUrl: string }>;
   getDefaultDemoUrl(): Promise<string>;
@@ -273,6 +280,18 @@ export interface CuePilotAPI {
   startLocalSpeechRecognizer(opts?: { hints?: string[] }): Promise<{ ok: boolean; error?: string }>;
   stopLocalSpeechRecognizer(): Promise<void>;
   onLocalSpeechEvent(cb: (ev: LocalSpeechEvent) => void): () => void;
+  listElevenLabsVoices(): Promise<{ voices: ElevenLabsVoice[]; error?: string }>;
+  cloneElevenLabsVoice(payload: {
+    name: string;
+    audioBase64: string;
+    mimeType?: string;
+    description?: string;
+  }): Promise<{ voice?: ElevenLabsVoice; error?: string }>;
+  synthesizeElevenLabsSpeech(payload: {
+    scriptMarkdown: string;
+    cues: ScriptCue[];
+    voiceId?: string;
+  }): Promise<{ result?: TTSSynthesisResult; error?: string }>;
   toggleDetachedTeleprompter(open: boolean): Promise<{ open: boolean }>;
   syncTeleprompterState(state: TeleprompterSyncState): void;
   onTeleprompterState(cb: (state: any) => void): () => void;
