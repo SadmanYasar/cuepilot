@@ -5,6 +5,7 @@ node_modules/
 dist/
 dist-electron/
 release/
+build/cuepilot-speech-helper
 release-upload/
 *.tsbuildinfo
 

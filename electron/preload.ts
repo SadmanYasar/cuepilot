@@ -95,6 +95,17 @@ const api: CuePilotAPI = {
 
   generateScriptFromPage: () => ipcRenderer.invoke('cuepilot:generate-script'),
 
+  startLocalSpeechRecognizer: (opts?: { hints?: string[] }) =>
+    ipcRenderer.invoke('cuepilot:start-local-speech', opts),
+
+  stopLocalSpeechRecognizer: () => ipcRenderer.invoke('cuepilot:stop-local-speech'),
+
+  onLocalSpeechEvent: (cb: (ev: any) => void) => {
+    const handler = (_e: Electron.IpcRendererEvent, ev: any) => cb(ev);
+    ipcRenderer.on('cuepilot:local-speech-event', handler);
+    return () => ipcRenderer.removeListener('cuepilot:local-speech-event', handler);
+  },
+
   updateSettings: (patch: Partial<StudioSettings>) =>
     ipcRenderer.invoke('cuepilot:update-settings', patch),
 

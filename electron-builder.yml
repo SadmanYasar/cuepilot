@@ -33,6 +33,7 @@ mac:
   extendInfo:
     NSMicrophoneUsageDescription: "CuePilot needs microphone access to track your voice against your teleprompter script and trigger demo actions on cue."
     NSCameraUsageDescription: "CuePilot optionally uses the camera for presenter capture and experimental gaze features."
+    NSSpeechRecognitionUsageDescription: "CuePilot uses on-device macOS Speech Recognition to highlight words on your teleprompter and trigger demo actions as you speak."
   target:
     - target: dmg
       arch:

@@ -2,6 +2,8 @@ import path from 'node:path';
 import fs from 'node:fs';
 import http from 'node:http';
 import net from 'node:net';
+import { execFile, spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import { promisify } from 'node:util';
 import dotenv from 'dotenv';
 import {
   app,
@@ -188,10 +190,73 @@ function persistSettingsToDisk(): void {
   }
 }
 
+const execFileAsync = promisify(execFile);
+
 let mainWindow: BrowserWindow | null = null;
 let teleprompterWindow: BrowserWindow | null = null;
 let lastTeleprompterState: TeleprompterSyncState | null = null;
 let micPromptOpen = false;
+let speechPromptOpen = false;
+let localSpeechProc: ChildProcessWithoutNullStreams | null = null;
+
+function stopLocalSpeechProcess(): void {
+  if (!localSpeechProc) return;
+  try {
+    localSpeechProc.stdin.end();
+  } catch {
+    // ignore
+  }
+  try {
+    localSpeechProc.kill('SIGTERM');
+  } catch {
+    // ignore
+  }
+  localSpeechProc = null;
+}
+
+async function resolveLocalSpeechBinary(): Promise<string | null> {
+  if (process.platform !== 'darwin') return null;
+
+  const prebuiltCandidates = [
+    path.join(process.cwd(), 'build', 'cuepilot-speech-helper'),
+    path.join(process.resourcesPath || '', 'cuepilot-speech-helper'),
+    path.join(app.getPath('userData'), 'cuepilot-speech-helper'),
+  ];
+  for (const bin of prebuiltCandidates) {
+    if (bin && fs.existsSync(bin)) {
+      return bin;
+    }
+  }
+
+  // Compile on-demand from scripts/macos-speech-helper.swift if swiftc is available
+  const swiftSrcCandidates = [
+    path.join(process.cwd(), 'scripts', 'macos-speech-helper.swift'),
+    path.join(__dirname, '..', 'scripts', 'macos-speech-helper.swift'),
+  ];
+  const swiftSrc = swiftSrcCandidates.find((p) => fs.existsSync(p));
+  if (!swiftSrc) return null;
+
+  const outBin = path.join(app.getPath('userData'), 'cuepilot-speech-helper');
+  try {
+    fs.mkdirSync(path.dirname(outBin), { recursive: true });
+    await execFileAsync('swiftc', [
+      '-O',
+      swiftSrc,
+      '-o',
+      outBin,
+      '-framework',
+      'Speech',
+      '-framework',
+      'AVFoundation',
+      '-framework',
+      'Foundation',
+    ]);
+    return fs.existsSync(outBin) ? outBin : null;
+  } catch (err) {
+    console.warn('[cuepilot] Failed to compile macOS local speech helper:', err);
+    return null;
+  }
+}
 
 async function ensureMicrophonePermission(): Promise<{ granted: boolean; status: string }> {
   if (process.platform !== 'darwin') {
@@ -799,6 +864,88 @@ function registerIpcHandlers(): void {
     return { script: lines.join('\n\n'), source: 'local' as const };
   });
 
+  ipcMain.handle('cuepilot:start-local-speech', async (_e, opts?: { hints?: string[] }) => {
+    stopLocalSpeechProcess();
+    if (process.platform !== 'darwin') {
+      return { ok: false, error: 'On-device macOS Speech Recognition is only available on macOS.' };
+    }
+    const bin = await resolveLocalSpeechBinary();
+    if (!bin) {
+      return {
+        ok: false,
+        error: 'Local speech helper binary unavailable. Install Xcode Command Line Tools or set a Gemini API key.',
+      };
+    }
+
+    const args: string[] = [];
+    const hints = (opts?.hints || [])
+      .map((h) => h.trim())
+      .filter((h) => h.length >= 3)
+      .slice(0, 60);
+    if (hints.length > 0) {
+      args.push('--hints', hints.join(','));
+    }
+
+    const proc = spawn(bin, args, { stdio: ['pipe', 'pipe', 'pipe'] });
+    localSpeechProc = proc;
+
+    let stdoutBuf = '';
+    proc.stdout.on('data', (chunk: Buffer) => {
+      stdoutBuf += chunk.toString('utf8');
+      let nl = stdoutBuf.indexOf('\n');
+      while (nl !== -1) {
+        const line = stdoutBuf.slice(0, nl).trim();
+        stdoutBuf = stdoutBuf.slice(nl + 1);
+        if (line) {
+          try {
+            const parsed = JSON.parse(line);
+            sendToMain('cuepilot:local-speech-event', parsed);
+            if (parsed?.event === 'error' && parsed?.code === 'denied' && !speechPromptOpen) {
+              speechPromptOpen = true;
+              const parent = mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined;
+              const dialogOpts = {
+                type: 'warning' as const,
+                title: 'Speech Recognition Permission Required',
+                message: 'CuePilot needs macOS Speech Recognition permission to track your script locally.',
+                detail:
+                  'Open System Settings → Privacy & Security → Speech Recognition, enable CuePilot (or your terminal/IDE when running from source), then press Record again.',
+                buttons: ['Open System Settings', 'Not Now'],
+                defaultId: 0,
+                cancelId: 1,
+              };
+              void (parent ? dialog.showMessageBox(parent, dialogOpts) : dialog.showMessageBox(dialogOpts))
+                .then((res) => {
+                  if (res.response === 0) {
+                    void shell.openExternal(
+                      'x-apple.systempreferences:com.apple.preference.security?Privacy_SpeechRecognition'
+                    );
+                  }
+                })
+                .finally(() => {
+                  speechPromptOpen = false;
+                });
+            }
+          } catch {
+            // ignore non-JSON stdout lines
+          }
+        }
+        nl = stdoutBuf.indexOf('\n');
+      }
+    });
+
+    proc.on('close', () => {
+      if (localSpeechProc === proc) {
+        localSpeechProc = null;
+      }
+    });
+
+    return { ok: true };
+  });
+
+  ipcMain.handle('cuepilot:stop-local-speech', async () => {
+    stopLocalSpeechProcess();
+  });
+
   ipcMain.handle('cuepilot:update-settings', async (_e, patch: Partial<StudioSettings>) => {
     settings = { ...settings, ...patch, cdpPort: activeCdpPort };
     persistSettingsToDisk();
@@ -942,6 +1089,7 @@ app.on('window-all-closed', () => {
 });
 
 app.on('before-quit', async () => {
+  stopLocalSpeechProcess();
   ffmpegExporter.dispose();
   if (cdpController) {
     await cdpController.dispose();

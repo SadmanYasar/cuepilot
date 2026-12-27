@@ -209,6 +209,15 @@ export interface TeleprompterSyncState {
 
 export type TeleprompterCommand = 'fire_next' | 'skip' | 'toggle_pause' | 'dock';
 
+export interface LocalSpeechEvent {
+  event: 'ready' | 'transcript' | 'warning' | 'error';
+  text?: string;
+  isFinal?: boolean;
+  onDevice?: boolean;
+  code?: string;
+  message?: string;
+}
+
 export interface CuePilotAPI {
   attachWebview(webContentsId: number): Promise<{ ok: boolean; url: string; defaultDemoUrl: string }>;
   getDefaultDemoUrl(): Promise<string>;
@@ -261,6 +270,9 @@ export interface CuePilotAPI {
     contextHint?: string;
   }): Promise<{ transcript: string; error?: string }>;
   generateScriptFromPage(): Promise<{ script: string; source: 'gemini' | 'local'; error?: string }>;
+  startLocalSpeechRecognizer(opts?: { hints?: string[] }): Promise<{ ok: boolean; error?: string }>;
+  stopLocalSpeechRecognizer(): Promise<void>;
+  onLocalSpeechEvent(cb: (ev: LocalSpeechEvent) => void): () => void;
   toggleDetachedTeleprompter(open: boolean): Promise<{ open: boolean }>;
   syncTeleprompterState(state: TeleprompterSyncState): void;
   onTeleprompterState(cb: (state: any) => void): () => void;

@@ -192,6 +192,8 @@ export function StudioLayout() {
   const spokenFiredCuesRef = useRef<Set<string>>(new Set());
   const transcriptInFlightRef = useRef(false);
   const lastTranscriptAtRef = useRef(0);
+  const localSpeechActiveRef = useRef(false);
+  const transcribeErrorShownRef = useRef(false);
   const [generatingScript, setGeneratingScript] = useState(false);
   const [urlDraft, setUrlDraft] = useState('');
   const [urlFocused, setUrlFocused] = useState(false);
@@ -340,7 +342,47 @@ export function StudioLayout() {
     setSpokenWordIndex(-1);
   }, [scriptMarkdown]);
 
-  // Optional browser Web Speech API fallback (works in Chrome; in Electron, Gemini Flash transcription below drives tracking)
+  // Primary: 100% free, local on-device macOS Speech Recognition while recording in Scripted Mode
+  useEffect(() => {
+    if (!isRecording || teleprompterPaused || mode !== 'scripted' || scriptTokens.length === 0) {
+      localSpeechActiveRef.current = false;
+      void window.cuepilot?.stopLocalSpeechRecognizer?.();
+      return;
+    }
+    if (!window.cuepilot?.startLocalSpeechRecognizer) return;
+
+    let active = true;
+    const off = window.cuepilot.onLocalSpeechEvent?.((ev) => {
+      if (!active || !ev) return;
+      if (ev.event === 'ready') {
+        localSpeechActiveRef.current = true;
+      } else if (ev.event === 'transcript' && ev.text) {
+        localSpeechActiveRef.current = true;
+        applySpokenTranscript(ev.text);
+      } else if (ev.event === 'error') {
+        localSpeechActiveRef.current = false;
+        if (ev.message) {
+          showToast(ev.message, 'warning');
+        }
+      }
+    });
+
+    const uniqueHints = Array.from(new Set(scriptTokens.map((t) => t.raw))).slice(0, 60);
+    void window.cuepilot.startLocalSpeechRecognizer({ hints: uniqueHints }).then((res) => {
+      if (active && res && !res.ok) {
+        localSpeechActiveRef.current = false;
+      }
+    });
+
+    return () => {
+      active = false;
+      localSpeechActiveRef.current = false;
+      off?.();
+      void window.cuepilot?.stopLocalSpeechRecognizer?.();
+    };
+  }, [isRecording, teleprompterPaused, mode, scriptTokens, applySpokenTranscript, showToast]);
+
+  // Optional browser Web Speech API fallback (works in Chrome; Electron uses local macOS speech above)
   useEffect(() => {
     if (!isRecording || teleprompterPaused || mode !== 'scripted' || scriptTokens.length === 0) {
       return;
@@ -496,7 +538,10 @@ export function StudioLayout() {
         onChunk: (wavBase64) => {
           const state = useStudioStore.getState();
           if (state.mode === 'scripted') {
-            // Fast Gemini Flash transcription feeds the local word-by-word highlighter & 0ms cue trigger
+            // Skip cloud transcription whenever local on-device macOS Speech Recognition is active
+            if (localSpeechActiveRef.current) return;
+
+            // Fallback cloud transcription (Windows/Linux or if local speech unavailable)
             const now = Date.now();
             if (
               !state.teleprompterPaused &&
@@ -517,6 +562,9 @@ export function StudioLayout() {
                 .then((res) => {
                   if (res?.transcript) {
                     applySpokenTranscript(res.transcript);
+                  } else if (res?.error && !transcribeErrorShownRef.current) {
+                    transcribeErrorShownRef.current = true;
+                    showToast(`Cloud speech transcription unavailable: ${res.error}`, 'warning');
                   }
                 })
                 .catch(() => {
@@ -703,6 +751,7 @@ export function StudioLayout() {
     const startMs = Date.now();
     setSpokenWordIndex(-1);
     spokenFiredCuesRef.current.clear();
+    transcribeErrorShownRef.current = false;
     startRecordingState(startMs);
     try {
       const wcId = webviewRef.current?.getWebContentsId?.() ?? 0;
