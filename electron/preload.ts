@@ -90,6 +90,11 @@ const api: CuePilotAPI = {
 
   ensureMicrophonePermission: () => ipcRenderer.invoke('cuepilot:ensure-microphone-permission'),
 
+  transcribeAudioChunk: (payload: { wavBase64: string; contextHint?: string }) =>
+    ipcRenderer.invoke('cuepilot:transcribe-audio', payload),
+
+  generateScriptFromPage: () => ipcRenderer.invoke('cuepilot:generate-script'),
+
   updateSettings: (patch: Partial<StudioSettings>) =>
     ipcRenderer.invoke('cuepilot:update-settings', patch),
 

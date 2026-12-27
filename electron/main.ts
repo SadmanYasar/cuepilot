@@ -619,6 +619,186 @@ function registerIpcHandlers(): void {
 
   ipcMain.handle('cuepilot:ensure-microphone-permission', async () => ensureMicrophonePermission());
 
+  ipcMain.handle(
+    'cuepilot:transcribe-audio',
+    async (_e, payload: { wavBase64: string; contextHint?: string }) => {
+      const apiKey = settings.geminiApiKey?.trim();
+      if (!apiKey || !payload?.wavBase64) {
+        return { transcript: '' };
+      }
+      try {
+        const url =
+          'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent';
+        const hint = payload.contextHint?.trim()
+          ? ` Expected vocabulary/script context: "${payload.contextHint.trim().slice(0, 260)}".`
+          : '';
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': apiKey,
+          },
+          body: JSON.stringify({
+            contents: [
+              {
+                role: 'user',
+                parts: [
+                  {
+                    inline_data: {
+                      mime_type: 'audio/wav',
+                      data: payload.wavBase64,
+                    },
+                  },
+                  {
+                    text:
+                      `Transcribe ONLY the exact words spoken in this short audio clip. ` +
+                      `Return plain text only with no timestamps, quotes, or commentary. ` +
+                      `If there is only silence or background noise, return an empty string.${hint}`,
+                  },
+                ],
+              },
+            ],
+            generationConfig: {
+              temperature: 0,
+              maxOutputTokens: 96,
+              thinkingConfig: { thinkingBudget: 0 },
+            },
+          }),
+        });
+        if (!res.ok) {
+          const errText = await res.text().catch(() => '');
+          return { transcript: '', error: `HTTP ${res.status} ${errText.slice(0, 120)}`.trim() };
+        }
+        const json: any = await res.json();
+        const text = String(json?.candidates?.[0]?.content?.parts?.[0]?.text || '')
+          .replace(/\s+/g, ' ')
+          .trim();
+        return { transcript: text };
+      } catch (err: any) {
+        return { transcript: '', error: err?.message || String(err) };
+      }
+    }
+  );
+
+  ipcMain.handle('cuepilot:generate-script', async () => {
+    if (!cdpController) {
+      throw new Error('CDP controller not initialized');
+    }
+    const page = await cdpController.getPage();
+    const pageInfo: {
+      title: string;
+      url: string;
+      headings: string[];
+      controls: Array<{ tag: string; label: string }>;
+    } = await page.evaluate(() => {
+      const headings = Array.from(document.querySelectorAll('h1, h2, h3'))
+        .map((el) => (el.textContent || '').replace(/\s+/g, ' ').trim())
+        .filter((t) => t.length > 0 && t.length <= 80)
+        .slice(0, 6);
+      const seen = new Set<string>();
+      const controls: Array<{ tag: string; label: string }> = [];
+      const els = document.querySelectorAll(
+        'button, a[href], [role="button"], [role="tab"], input[placeholder]'
+      );
+      for (const el of Array.from(els)) {
+        const rect = el.getBoundingClientRect();
+        if (rect.width < 12 || rect.height < 12 || rect.bottom < 0 || rect.top > window.innerHeight) {
+          continue;
+        }
+        const raw =
+          el.getAttribute('aria-label') ||
+          el.getAttribute('placeholder') ||
+          (el.textContent || '').replace(/\s+/g, ' ').trim();
+        if (!raw || raw.length > 48 || seen.has(raw.toLowerCase())) continue;
+        seen.add(raw.toLowerCase());
+        controls.push({ tag: el.tagName.toLowerCase(), label: raw });
+        if (controls.length >= 16) break;
+      }
+      return {
+        title: document.title || '',
+        url: window.location.href || '',
+        headings,
+        controls,
+      };
+    });
+
+    const apiKey = settings.geminiApiKey?.trim();
+    if (apiKey && !settings.simulationMode) {
+      try {
+        const shotBuf = await page.screenshot({ type: 'jpeg', quality: 72 });
+        const shotBase64 = Buffer.from(shotBuf).toString('base64');
+        const url =
+          'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent';
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': apiKey,
+          },
+          body: JSON.stringify({
+            contents: [
+              {
+                role: 'user',
+                parts: [
+                  { inline_data: { mime_type: 'image/jpeg', data: shotBase64 } },
+                  {
+                    text:
+                      `You are writing a concise, natural spoken product demo script for CuePilot.\n` +
+                      `Page title: ${pageInfo.title}\n` +
+                      `Headings: ${pageInfo.headings.join(' | ')}\n` +
+                      `Visible interactive controls: ${pageInfo.controls.map((c) => `${c.tag}("${c.label}")`).join(', ')}\n\n` +
+                      `Write a 3-to-4 paragraph walkthrough script (60-110 words total) that a founder can read aloud.\n` +
+                      `Embed 3 to 4 inline action cues using ONLY exact visible control names in square brackets like:\n` +
+                      `[click Analytics, zoom 1.6x] or [hover Upgrade Plan, zoom 1.5x].\n` +
+                      `Return ONLY the script text — no markdown headers, no bullet points, no preamble.`,
+                  },
+                ],
+              },
+            ],
+            generationConfig: {
+              temperature: 0.4,
+              maxOutputTokens: 320,
+              thinkingConfig: { thinkingBudget: 0 },
+            },
+          }),
+        });
+        if (res.ok) {
+          const json: any = await res.json();
+          const generated = String(json?.candidates?.[0]?.content?.parts?.[0]?.text || '').trim();
+          if (generated.length > 20) {
+            return { script: generated, source: 'gemini' as const };
+          }
+        }
+      } catch (err) {
+        console.warn('[cuepilot] Gemini script generation failed, using local fallback:', err);
+      }
+    }
+
+    // Smart local fallback when offline or no API key is set
+    const appName = pageInfo.title.split('—')[0].split('-')[0].trim() || 'this app';
+    const picks = pageInfo.controls.slice(0, 3);
+    if (picks.length === 0) {
+      return {
+        script: `Welcome to ${appName}. Let's walk through the main dashboard together [zoom 1.4x] so you can see how everything works at a glance.`,
+        source: 'local' as const,
+      };
+    }
+    const lines = [
+      `Welcome to ${appName}. Let's start by exploring ${picks[0].label} [click ${picks[0].label}, zoom 1.6x] to see the core experience right away.`,
+    ];
+    if (picks[1]) {
+      lines.push(
+        `Next, let's jump into ${picks[1].label} [click ${picks[1].label}, zoom 1.6x] to check the key details.`
+      );
+    }
+    if (picks[2]) {
+      lines.push(
+        `Finally, we can open ${picks[2].label} [click ${picks[2].label}, zoom 1.7x] to wrap up the walkthrough.`
+      );
+    }
+    return { script: lines.join('\n\n'), source: 'local' as const };
+  });
+
   ipcMain.handle('cuepilot:update-settings', async (_e, patch: Partial<StudioSettings>) => {
     settings = { ...settings, ...patch, cdpPort: activeCdpPort };
     persistSettingsToDisk();

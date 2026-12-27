@@ -256,6 +256,11 @@ export interface CuePilotAPI {
   getSettings(): Promise<StudioSettings>;
   updateSettings(patch: Partial<StudioSettings>): Promise<StudioSettings>;
   ensureMicrophonePermission(): Promise<{ granted: boolean; status: string }>;
+  transcribeAudioChunk(payload: {
+    wavBase64: string;
+    contextHint?: string;
+  }): Promise<{ transcript: string; error?: string }>;
+  generateScriptFromPage(): Promise<{ script: string; source: 'gemini' | 'local'; error?: string }>;
   toggleDetachedTeleprompter(open: boolean): Promise<{ open: boolean }>;
   syncTeleprompterState(state: TeleprompterSyncState): void;
   onTeleprompterState(cb: (state: any) => void): () => void;

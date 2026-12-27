@@ -13,6 +13,7 @@ import {
   RefreshCw,
   RotateCcw,
   Settings,
+  Sparkles,
   Square,
   Target,
   Wand2,
@@ -186,7 +187,12 @@ export function StudioLayout() {
   const [micCheckActive, setMicCheckActive] = useState(false);
   const micCheckRef = useRef<LiveAudioMonitor | null>(null);
   const [spokenWordIndex, setSpokenWordIndex] = useState(-1);
+  const spokenWordIndexRef = useRef(-1);
+  spokenWordIndexRef.current = spokenWordIndex;
   const spokenFiredCuesRef = useRef<Set<string>>(new Set());
+  const transcriptInFlightRef = useRef(false);
+  const lastTranscriptAtRef = useRef(0);
+  const [generatingScript, setGeneratingScript] = useState(false);
   const [urlDraft, setUrlDraft] = useState('');
   const [urlFocused, setUrlFocused] = useState(false);
   const [simInput, setSimInput] = useState('');
@@ -302,12 +308,39 @@ export function StudioLayout() {
 
   const scriptTokens = useMemo(() => tokenizeScriptSegments(segments), [segments]);
 
+  const applySpokenTranscript = useCallback(
+    (transcript: string) => {
+      if (!transcript.trim() || scriptTokens.length === 0) return;
+      setSpokenWordIndex((prev) => {
+        const nextIdx = advanceSpokenWordIndex(scriptTokens, prev, transcript);
+        if (nextIdx > prev) {
+          const store = useStudioStore.getState();
+          const cueId = findTriggeredCueId(
+            store.segments,
+            nextIdx,
+            store.completedCueIds,
+            transcript,
+          );
+          if (cueId && !spokenFiredCuesRef.current.has(cueId)) {
+            const action = store.compiledActions.find((a) => a.cueId === cueId);
+            if (action) {
+              spokenFiredCuesRef.current.add(cueId);
+              void store.executeAction(action, { advanceBeat: true });
+            }
+          }
+        }
+        return nextIdx;
+      });
+    },
+    [scriptTokens],
+  );
+
   // Reset spoken word tracking when script changes or a new recording starts
   useEffect(() => {
     setSpokenWordIndex(-1);
   }, [scriptMarkdown]);
 
-  // Live speech-to-teleprompter word tracking via Web Speech API while recording
+  // Optional browser Web Speech API fallback (works in Chrome; in Electron, Gemini Flash transcription below drives tracking)
   useEffect(() => {
     if (!isRecording || teleprompterPaused || mode !== 'scripted' || scriptTokens.length === 0) {
       return;
@@ -331,31 +364,11 @@ export function StudioLayout() {
       for (let i = Math.max(0, event.resultIndex - 1); i < event.results.length; i++) {
         transcript += ` ${event.results[i]?.[0]?.transcript || ''}`;
       }
-      if (!transcript.trim()) return;
-      setSpokenWordIndex((prev) => {
-        const nextIdx = advanceSpokenWordIndex(scriptTokens, prev, transcript);
-        if (nextIdx > prev) {
-          const store = useStudioStore.getState();
-          const cueId = findTriggeredCueId(
-            store.segments,
-            nextIdx,
-            store.completedCueIds,
-            transcript,
-          );
-          if (cueId && !spokenFiredCuesRef.current.has(cueId)) {
-            const action = store.compiledActions.find((a) => a.cueId === cueId);
-            if (action) {
-              spokenFiredCuesRef.current.add(cueId);
-              void store.executeAction(action, { advanceBeat: true });
-            }
-          }
-        }
-        return nextIdx;
-      });
+      applySpokenTranscript(transcript);
     };
 
     recognition.onerror = () => {
-      // Fall back silently to RMS voice-activity scrolling when SpeechRecognition is unavailable/offline
+      // Electron lacks Chrome's Speech API key; Gemini Flash audio transcription handles tracking.
     };
 
     recognition.onend = () => {
@@ -382,7 +395,7 @@ export function StudioLayout() {
         // ignore stop error
       }
     };
-  }, [isRecording, teleprompterPaused, mode, scriptTokens]);
+  }, [isRecording, teleprompterPaused, mode, scriptTokens, applySpokenTranscript]);
 
   // Sync teleprompter state to floating Electron window
   useEffect(() => {
@@ -482,8 +495,40 @@ export function StudioLayout() {
         onRms: (rms) => setMicRms(rms),
         onChunk: (wavBase64) => {
           const state = useStudioStore.getState();
-          // Scripted Mode triggers cues locally in 0ms as your voice reaches each [cue] in the teleprompter.
-          // Only stream audio chunks to the remote Decisions API in Freestyle Gaze Mode (no script).
+          if (state.mode === 'scripted') {
+            // Fast Gemini Flash transcription feeds the local word-by-word highlighter & 0ms cue trigger
+            const now = Date.now();
+            if (
+              !state.teleprompterPaused &&
+              state.settings.geminiApiKey &&
+              window.cuepilot?.transcribeAudioChunk &&
+              !transcriptInFlightRef.current &&
+              now - lastTranscriptAtRef.current >= 650
+            ) {
+              transcriptInFlightRef.current = true;
+              lastTranscriptAtRef.current = now;
+              const cursor = Math.max(0, spokenWordIndexRef.current);
+              const contextHint = scriptTokens
+                .slice(cursor, cursor + 24)
+                .map((t) => t.raw)
+                .join(' ');
+              void window.cuepilot
+                .transcribeAudioChunk({ wavBase64, contextHint })
+                .then((res) => {
+                  if (res?.transcript) {
+                    applySpokenTranscript(res.transcript);
+                  }
+                })
+                .catch(() => {
+                  // ignore transient transcription failures
+                })
+                .finally(() => {
+                  transcriptInFlightRef.current = false;
+                });
+            }
+            return;
+          }
+
           if (
             state.mode === 'freestyle' &&
             !state.settings.simulationMode &&
@@ -508,7 +553,7 @@ export function StudioLayout() {
       monitor.stop();
       liveAudioRef.current = null;
     };
-  }, [isRecording, settings.micDeviceId, setMicRms, evaluateLiveAudio, showToast]);
+  }, [isRecording, settings.micDeviceId, setMicRms, evaluateLiveAudio, showToast, scriptTokens, applySpokenTranscript]);
 
   // Enforce strict gaze suspension rule & manage GazeTracker / candidate polling
   const experimentalGazeEnabled = Boolean(settings.experimentalGazeMode);
@@ -980,17 +1025,55 @@ export function StudioLayout() {
               <div className="flex-1 overflow-y-auto min-h-0">
                 {/* Step 1 — Script Card */}
                 <section className="p-3.5 border-b border-white/[0.06] space-y-2.5">
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center justify-between gap-2">
                     <h2 className="text-[11px] font-semibold text-zinc-300">Script</h2>
-                    <button
-                      type="button"
-                      onClick={resetBeatProgress}
-                      className="inline-flex items-center gap-1 text-[10.5px] text-zinc-500 hover:text-zinc-200"
-                      title="Reset completed beats"
-                    >
-                      <RotateCcw className="w-3 h-3" />
-                      Reset
-                    </button>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        data-testid="btn-generate-script"
+                        disabled={generatingScript}
+                        onClick={async () => {
+                          if (!window.cuepilot?.generateScriptFromPage) return;
+                          setGeneratingScript(true);
+                          try {
+                            const res = await window.cuepilot.generateScriptFromPage();
+                            if (res?.script) {
+                              setScriptMarkdown(res.script);
+                              resetBeatProgress();
+                              showToast(
+                                res.source === 'gemini'
+                                  ? 'AI generated a walkthrough script from your app — edit cues or click Map Actions'
+                                  : 'Generated a starter script from visible buttons — edit cues or click Map Actions',
+                                'success',
+                              );
+                            }
+                          } catch (err) {
+                            const msg = err instanceof Error ? err.message : String(err);
+                            showToast(`Could not generate script: ${msg}`, 'error');
+                          } finally {
+                            setGeneratingScript(false);
+                          }
+                        }}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-400/30 text-[10.5px] font-medium text-indigo-200 disabled:opacity-50 transition-colors"
+                        title="Inspect the live app and draft a walkthrough script with inline cues"
+                      >
+                        {generatingScript ? (
+                          <Loader2 className="w-3 h-3 animate-spin" />
+                        ) : (
+                          <Sparkles className="w-3 h-3" />
+                        )}
+                        {generatingScript ? 'Generating…' : 'Generate with AI'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={resetBeatProgress}
+                        className="inline-flex items-center gap-1 text-[10.5px] text-zinc-500 hover:text-zinc-200"
+                        title="Reset completed beats"
+                      >
+                        <RotateCcw className="w-3 h-3" />
+                        Reset
+                      </button>
+                    </div>
                   </div>
 
                   <textarea
