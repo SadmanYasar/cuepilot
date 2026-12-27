@@ -204,6 +204,7 @@ export function StudioLayout() {
   const localSpeechActiveRef = useRef(false);
   const [localSpeechReady, setLocalSpeechReady] = useState(false);
   const localWhisperRef = useRef<LocalWhisperEngine | null>(null);
+  const [whisperReady, setWhisperReady] = useState(false);
   const transcribeErrorShownRef = useRef(false);
   const [generatingScript, setGeneratingScript] = useState(false);
   const [voiceoverOpen, setVoiceoverOpen] = useState(false);
@@ -365,6 +366,29 @@ export function StudioLayout() {
     },
     [scriptTokens],
   );
+
+  // Pre-load the offline Whisper ONNX model silently in the background on app launch
+  // (zero mic access) so it is already cached & warm long before the user ever presses Record!
+  useEffect(() => {
+    if (typeof window === 'undefined' || window.navigator?.webdriver) return;
+    // Skip in vitest/jsdom unit test environments
+    if (typeof navigator !== 'undefined' && /jsdom/i.test(navigator.userAgent || '')) return;
+
+    const timer = window.setTimeout(() => {
+      if (!localWhisperRef.current) {
+        localWhisperRef.current = new LocalWhisperEngine({
+          onStatus: (status) => {
+            if (status === 'ready') {
+              setWhisperReady(true);
+            }
+          },
+        });
+      }
+      void localWhisperRef.current.ensureLoaded();
+    }, 1800);
+
+    return () => window.clearTimeout(timer);
+  }, []);
 
   // Reset spoken word tracking when script changes or a new recording starts
   useEffect(() => {
@@ -589,64 +613,30 @@ export function StudioLayout() {
             // 1. macOS native on-device SFSpeechRecognizer handles tracking with ~100ms latency
             if (localSpeechActiveRef.current) return;
 
-            // 2. Cross-platform 100% free local Whisper ONNX/WASM (Windows, Linux, or fallback)
+            // 2. Cross-platform 100% free local Whisper ONNX/WASM (pre-loaded at app launch — NEVER cold-downloads mid-recording!)
             const now = Date.now();
             if (
               !state.teleprompterPaused &&
               !transcriptInFlightRef.current &&
               now - lastTranscriptAtRef.current >= 900
             ) {
-              transcriptInFlightRef.current = true;
-              lastTranscriptAtRef.current = now;
-
-              if (!localWhisperRef.current) {
-                localWhisperRef.current = new LocalWhisperEngine({
-                  onStatus: (status, detail) => {
-                    if (status === 'loading' && detail) {
-                      showToast('Loading offline Whisper speech model (one-time ~40MB download)…', 'info');
-                    } else if (status === 'ready') {
-                      showToast('Offline Whisper speech tracking ready!', 'success');
+              if (localWhisperRef.current?.getStatus() === 'ready') {
+                transcriptInFlightRef.current = true;
+                lastTranscriptAtRef.current = now;
+                void localWhisperRef.current
+                  .transcribeWavBase64(wavBase64)
+                  .then((localText) => {
+                    if (localText) {
+                      applySpokenTranscript(localText);
                     }
-                  },
-                });
+                  })
+                  .catch(() => {
+                    // ignore transient transcription failures
+                  })
+                  .finally(() => {
+                    transcriptInFlightRef.current = false;
+                  });
               }
-
-              void localWhisperRef.current
-                .transcribeWavBase64(wavBase64)
-                .then((localText) => {
-                  if (localText) {
-                    applySpokenTranscript(localText);
-                    return;
-                  }
-                  // 3. Optional cloud Gemini Flash fallback only if local Whisper failed and key exists
-                  if (
-                    localWhisperRef.current?.getStatus() === 'error' &&
-                    state.settings.geminiApiKey &&
-                    window.cuepilot?.transcribeAudioChunk
-                  ) {
-                    const cursor = Math.max(0, spokenWordIndexRef.current);
-                    const contextHint = scriptTokens
-                      .slice(cursor, cursor + 24)
-                      .map((t) => t.raw)
-                      .join(' ');
-                    return window.cuepilot
-                      .transcribeAudioChunk({ wavBase64, contextHint })
-                      .then((res) => {
-                        if (res?.transcript) {
-                          applySpokenTranscript(res.transcript);
-                        } else if (res?.error && !transcribeErrorShownRef.current) {
-                          transcribeErrorShownRef.current = true;
-                          showToast(`Speech transcription unavailable: ${res.error}`, 'warning');
-                        }
-                      });
-                  }
-                })
-                .catch(() => {
-                  // ignore transient transcription failures
-                })
-                .finally(() => {
-                  transcriptInFlightRef.current = false;
-                });
             }
             return;
           }
@@ -2033,7 +2023,7 @@ export function StudioLayout() {
 
       <CountdownOverlay
         value={countdownVal}
-        speechReady={localSpeechReady}
+        speechReady={localSpeechReady || whisperReady}
         onCancel={cancelCountdown}
         onSkip={skipCountdownAndStart}
       />
