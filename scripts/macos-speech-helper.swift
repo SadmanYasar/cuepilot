@@ -10,9 +10,23 @@ func emit(_ dict: [String: Any]) {
     }
 }
 
+// Parse optional --check-auth flag to report current TCC status without prompting or opening mic
+let args = CommandLine.arguments
+if args.contains("--check-auth") {
+    let status: String
+    switch SFSpeechRecognizer.authorizationStatus() {
+    case .authorized: status = "authorized"
+    case .denied: status = "denied"
+    case .restricted: status = "restricted"
+    case .notDetermined: status = "not_determined"
+    @unknown default: status = "unknown"
+    }
+    emit(["status": status])
+    exit(0)
+}
+
 // Parse optional --hints "word1,word2,..." argument for product vocabulary boosting
 var contextualHints: [String] = []
-let args = CommandLine.arguments
 if let idx = args.firstIndex(of: "--hints"), idx + 1 < args.count {
     contextualHints = args[idx + 1]
         .split(separator: ",")

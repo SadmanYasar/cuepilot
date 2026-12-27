@@ -207,6 +207,8 @@ export function StudioLayout() {
   const localWhisperRef = useRef<LocalWhisperEngine | null>(null);
   const [whisperStatus, setWhisperStatus] = useState<LocalWhisperStatus>('idle');
   const [whisperProgress, setWhisperProgress] = useState(0);
+  const [whisperError, setWhisperError] = useState<string | null>(null);
+  const [lastHeardText, setLastHeardText] = useState('');
   const whisperReady = whisperStatus === 'ready';
   const [workspaceView, setWorkspaceView] = useState<'record' | 'edit'>('record');
   const [readinessStatus, setReadinessStatus] = useState<ReadinessStatus | null>(null);
@@ -349,7 +351,9 @@ export function StudioLayout() {
 
   const applySpokenTranscript = useCallback(
     (transcript: string) => {
-      if (!transcript.trim() || scriptTokens.length === 0) return;
+      const cleaned = transcript.trim();
+      if (!cleaned || scriptTokens.length === 0) return;
+      setLastHeardText(cleaned.length > 48 ? `…${cleaned.slice(-47)}` : cleaned);
       setSpokenWordIndex((prev) => {
         const nextIdx = advanceSpokenWordIndex(scriptTokens, prev, transcript);
         if (nextIdx > prev) {
@@ -414,9 +418,16 @@ export function StudioLayout() {
   const ensureWhisperEngine = useCallback(() => {
     if (!localWhisperRef.current) {
       localWhisperRef.current = new LocalWhisperEngine({
-        onStatus: (status) => {
+        onStatus: (status, detail) => {
           setWhisperStatus(status);
-          if (status === 'ready') setWhisperProgress(100);
+          if (status === 'ready') {
+            setWhisperProgress(100);
+            setWhisperError(null);
+          } else if (status === 'error') {
+            setWhisperError(detail || 'Failed to load Whisper model');
+          } else if (status === 'loading') {
+            setWhisperError(null);
+          }
         },
         onProgress: (pct) => {
           setWhisperProgress(pct);
@@ -672,7 +683,7 @@ export function StudioLayout() {
             if (
               !state.teleprompterPaused &&
               !transcriptInFlightRef.current &&
-              now - lastTranscriptAtRef.current >= 900
+              now - lastTranscriptAtRef.current >= 650
             ) {
               if (localWhisperRef.current?.getStatus() === 'ready') {
                 transcriptInFlightRef.current = true;
@@ -992,6 +1003,7 @@ export function StudioLayout() {
   const beginRecordingNow = async () => {
     const startMs = Date.now();
     setSpokenWordIndex(-1);
+    setLastHeardText('');
     spokenFiredCuesRef.current.clear();
     transcribeErrorShownRef.current = false;
     startRecordingState(startMs);
@@ -1970,6 +1982,19 @@ export function StudioLayout() {
                 scrollSpeed={teleprompterSpeed}
                 micRms={micRms}
                 spokenWordIndex={spokenWordIndex}
+                speechCaption={
+                  lastHeardText
+                    ? `Heard: “${lastHeardText}”`
+                    : localSpeechReady
+                      ? 'Listening (macOS Speech)…'
+                      : whisperReady
+                        ? 'Listening (Local Whisper)…'
+                        : whisperStatus === 'loading'
+                          ? `Loading Whisper (${whisperProgress}%)…`
+                          : whisperError
+                            ? 'Whisper error — click Setup'
+                            : 'Speech not ready — click Setup'
+                }
                 paused={teleprompterPaused}
                 onSpeedChange={setTeleprompterSpeed}
                 onFireNext={() => void executeNextCue()}
@@ -2184,6 +2209,7 @@ export function StudioLayout() {
         status={readinessStatus}
         whisperStatus={whisperStatus}
         whisperProgress={whisperProgress}
+        whisperError={whisperError}
         onRefresh={() => void refreshReadiness()}
         onRequestMic={() => void handleRequestMicFromReadiness()}
         onDownloadWhisper={handleDownloadWhisper}

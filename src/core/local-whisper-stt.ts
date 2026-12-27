@@ -45,6 +45,7 @@ export class LocalWhisperEngine {
   private transcriber: any = null;
   private loadingPromise: Promise<any> | null = null;
   private status: LocalWhisperStatus = 'idle';
+  private lastError: string | null = null;
 
   constructor(opts?: LocalWhisperOptions) {
     this.modelId = opts?.modelId || 'onnx-community/whisper-tiny.en';
@@ -55,6 +56,10 @@ export class LocalWhisperEngine {
 
   getStatus(): LocalWhisperStatus {
     return this.status;
+  }
+
+  getLastError(): string | null {
+    return this.lastError;
   }
 
   private setStatus(next: LocalWhisperStatus, detail?: string): void {
@@ -69,6 +74,7 @@ export class LocalWhisperEngine {
       return Boolean(this.transcriber);
     }
 
+    this.lastError = null;
     this.setStatus('loading', `Downloading local Whisper model (${this.modelId})…`);
     this.loadingPromise = (async () => {
       try {
@@ -79,16 +85,27 @@ export class LocalWhisperEngine {
             if (mod?.env) {
               mod.env.allowLocalModels = false;
               mod.env.useBrowserCache = true;
+              // Electron renderer without COOP/COEP lacks SharedArrayBuffer; force single-threaded WASM
+              if (mod.env.backends?.onnx?.wasm) {
+                mod.env.backends.onnx.wasm.numThreads = 1;
+                mod.env.backends.onnx.wasm.proxy = false;
+              }
             }
             return mod.pipeline(task, model, opts);
           });
 
+        const fileProgress = new Map<string, number>();
         this.transcriber = await loader('automatic-speech-recognition', this.modelId, {
           dtype: 'q8',
           device: 'wasm',
           progress_callback: (ev: any) => {
             if (typeof ev?.progress === 'number') {
-              this.onProgress?.(Math.min(100, Math.max(0, Math.round(ev.progress))));
+              const key = String(ev?.file || 'model');
+              fileProgress.set(key, Math.min(100, Math.max(0, ev.progress)));
+              let sum = 0;
+              for (const v of fileProgress.values()) sum += v;
+              const avg = Math.round(sum / Math.max(1, fileProgress.size));
+              this.onProgress?.(avg);
             }
           },
         });
@@ -97,7 +114,10 @@ export class LocalWhisperEngine {
         return this.transcriber;
       } catch (err: any) {
         this.transcriber = null;
-        this.setStatus('error', err?.message || String(err));
+        const msg = err?.message || String(err);
+        this.lastError = msg;
+        console.warn('[LocalWhisperEngine] Failed to load Whisper:', msg);
+        this.setStatus('error', msg);
         return null;
       } finally {
         this.loadingPromise = null;
@@ -122,11 +142,12 @@ export class LocalWhisperEngine {
         return_timestamps: false,
       });
       const text = String(output?.text || '')
-        .replace(/\[BLANK_AUDIO\]|\(silence\)|\[MUSIC\]/gi, '')
+        .replace(/\[BLANK_AUDIO\]|\(silence\)|\[MUSIC\]|\(music\)/gi, '')
         .replace(/\s+/g, ' ')
         .trim();
       return text;
-    } catch {
+    } catch (err) {
+      console.warn('[LocalWhisperEngine] Transcribe error:', err);
       return '';
     }
   }

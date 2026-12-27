@@ -20,6 +20,7 @@ export interface ReadinessModalProps {
   status: ReadinessStatus | null;
   whisperStatus: LocalWhisperStatus;
   whisperProgress: number;
+  whisperError?: string | null;
   onRefresh: () => void;
   onRequestMic: () => void;
   onDownloadWhisper: () => void;
@@ -31,6 +32,7 @@ export function ReadinessModal({
   status,
   whisperStatus,
   whisperProgress,
+  whisperError,
   onRefresh,
   onRequestMic,
   onDownloadWhisper,
@@ -133,7 +135,9 @@ export function ReadinessModal({
                         ? 'Offline Whisper ONNX model cached & ready'
                         : whisperStatus === 'loading'
                           ? `Downloading Whisper model (${whisperProgress}%)…`
-                          : 'Download one-time ~40 MB offline model before recording'}
+                          : whisperStatus === 'error'
+                            ? `Download failed: ${whisperError || 'check internet connection'}`
+                            : 'Download one-time ~40 MB offline model (works without macOS Speech TCC)'}
                   </div>
                 </div>
               </div>

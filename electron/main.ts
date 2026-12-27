@@ -967,11 +967,21 @@ function registerIpcHandlers(): void {
         ? normalizeStatus(systemPreferences.getMediaAccessStatus('camera'))
         : 'granted';
     const speechBin = process.platform === 'darwin' ? await resolveLocalSpeechBinary() : null;
+    let nativeSpeechAvailable = false;
+    if (speechBin) {
+      try {
+        const { stdout } = await execFileAsync(speechBin, ['--check-auth'], { timeout: 2000 });
+        const parsed = JSON.parse(stdout.trim());
+        nativeSpeechAvailable = parsed?.status === 'authorized';
+      } catch {
+        nativeSpeechAvailable = false;
+      }
+    }
     return {
       platform: process.platform,
       micStatus,
       cameraStatus,
-      nativeSpeechAvailable: Boolean(speechBin),
+      nativeSpeechAvailable,
     };
   });
 

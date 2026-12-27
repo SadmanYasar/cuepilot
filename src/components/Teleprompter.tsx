@@ -22,6 +22,7 @@ export interface TeleprompterProps {
   scrollSpeed: number;
   micRms: number;
   spokenWordIndex?: number;
+  speechCaption?: string;
   paused: boolean;
   detached?: boolean;
   onSpeedChange: (speed: number) => void;
@@ -41,6 +42,7 @@ export function Teleprompter({
   scrollSpeed,
   micRms,
   spokenWordIndex = -1,
+  speechCaption,
   paused,
   detached = false,
   onSpeedChange,
@@ -189,21 +191,30 @@ export function Teleprompter({
               Recording
             </span>
           )}
-          <span className="text-[11px] tabular-nums text-zinc-500">
+          <span className="text-[11px] tabular-nums text-zinc-500 shrink-0">
             {completedCount}/{totalCueSegments || cues.length} beats
           </span>
+          {isRecording && speechCaption && (
+            <span
+              data-testid="teleprompter-speech-caption"
+              className="hidden md:inline-flex items-center px-2 py-0.5 rounded-full bg-white/[0.06] border border-white/[0.08] text-[10.5px] text-indigo-200 max-w-[260px] truncate"
+              title={speechCaption}
+            >
+              {speechCaption}
+            </span>
+          )}
         </div>
 
         {/* Quiet controls */}
         <div className="flex items-center gap-2 app-no-drag">
           <div className="hidden sm:flex items-center gap-1.5 mr-1" title="Microphone level">
-            <Mic className={`w-3 h-3 ${micRms > 0.05 ? 'text-indigo-400' : 'text-zinc-500'}`} />
+            <Mic className={`w-3 h-3 ${micRms > 0.008 ? 'text-emerald-400' : 'text-zinc-500'}`} />
             <div className="w-10 h-1 rounded-full bg-white/10 overflow-hidden">
               <div
                 className="h-full rounded-full transition-all duration-75"
                 style={{
-                  width: `${rmsPct}%`,
-                  background: micRms > 0.05 ? '#818cf8' : '#52525b',
+                  width: `${Math.min(100, Math.round(micRms * 360))}%`,
+                  background: micRms > 0.008 ? '#34d399' : '#52525b',
                 }}
               />
             </div>

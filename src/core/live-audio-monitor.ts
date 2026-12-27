@@ -93,8 +93,8 @@ export class LiveAudioMonitor {
 
   constructor(callbacks: LiveAudioMonitorCallbacks, opts?: LiveAudioMonitorOptions) {
     this.callbacks = callbacks;
-    this.voiceThreshold = opts?.voiceThreshold ?? 0.015;
-    this.trailingGraceMs = opts?.trailingGraceMs ?? 1200;
+    this.voiceThreshold = opts?.voiceThreshold ?? 0.005;
+    this.trailingGraceMs = opts?.trailingGraceMs ?? 1500;
     this.deviceId = opts?.deviceId;
     if (opts?.stream) {
       this.stream = opts.stream;
