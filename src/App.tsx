@@ -14,6 +14,7 @@ interface DetachedTeleprompterState {
   isRecording: boolean;
   scrollSpeed: number;
   micRms: number;
+  spokenWordIndex?: number;
 }
 
 function DetachedTeleprompterWindow() {
@@ -24,6 +25,7 @@ function DetachedTeleprompterWindow() {
     isRecording: false,
     scrollSpeed: 1.0,
     micRms: 0,
+    spokenWordIndex: -1,
   });
   const [paused, setPaused] = useState(false);
 
@@ -55,6 +57,7 @@ function DetachedTeleprompterWindow() {
         isRecording={state.isRecording}
         scrollSpeed={state.scrollSpeed}
         micRms={state.micRms}
+        spokenWordIndex={state.spokenWordIndex ?? -1}
         paused={paused}
         onSpeedChange={(speed) => setState((prev) => ({ ...prev, scrollSpeed: speed }))}
         onFireNext={() => window.cuepilot?.sendTeleprompterCommand?.('fire_next')}

@@ -23,6 +23,7 @@ import { CuePilotLogo } from './CuePilotLogo';
 import { evaluateSpringCamera } from '../core/motion-engine';
 import { GazeTracker, shouldSuspendGaze } from '../core/gaze-tracker';
 import { LiveAudioMonitor } from '../core/live-audio-monitor';
+import { advanceSpokenWordIndex, tokenizeScriptSegments } from '../core/teleprompter-tracker';
 import { StudioRecorder } from '../core/recorder';
 import { StageOverlay } from './StageOverlay';
 import { Teleprompter } from './Teleprompter';
@@ -180,6 +181,7 @@ export function StudioLayout() {
   const [stageScale, setStageScale] = useState(0.5);
   const [micCheckActive, setMicCheckActive] = useState(false);
   const micCheckRef = useRef<LiveAudioMonitor | null>(null);
+  const [spokenWordIndex, setSpokenWordIndex] = useState(-1);
   const [urlDraft, setUrlDraft] = useState('');
   const [urlFocused, setUrlFocused] = useState(false);
   const [simInput, setSimInput] = useState('');
@@ -293,6 +295,71 @@ export function StudioLayout() {
     return () => window.clearInterval(t);
   }, [ripples.length, pruneRipples]);
 
+  const scriptTokens = useMemo(() => tokenizeScriptSegments(segments), [segments]);
+
+  // Reset spoken word tracking when script changes or a new recording starts
+  useEffect(() => {
+    setSpokenWordIndex(-1);
+  }, [scriptMarkdown]);
+
+  // Live speech-to-teleprompter word tracking via Web Speech API while recording
+  useEffect(() => {
+    if (!isRecording || teleprompterPaused || mode !== 'scripted' || scriptTokens.length === 0) {
+      return;
+    }
+
+    const SpeechRecognitionCtor =
+      (window as unknown as { SpeechRecognition?: any; webkitSpeechRecognition?: any })
+        .SpeechRecognition ||
+      (window as unknown as { webkitSpeechRecognition?: any }).webkitSpeechRecognition;
+    if (!SpeechRecognitionCtor) return;
+
+    let active = true;
+    const recognition = new SpeechRecognitionCtor();
+    recognition.continuous = true;
+    recognition.interimResults = true;
+    recognition.lang = 'en-US';
+
+    recognition.onresult = (event: any) => {
+      if (!active) return;
+      let transcript = '';
+      for (let i = Math.max(0, event.resultIndex - 1); i < event.results.length; i++) {
+        transcript += ` ${event.results[i]?.[0]?.transcript || ''}`;
+      }
+      if (!transcript.trim()) return;
+      setSpokenWordIndex((prev) => advanceSpokenWordIndex(scriptTokens, prev, transcript));
+    };
+
+    recognition.onerror = () => {
+      // Fall back silently to RMS voice-activity scrolling when SpeechRecognition is unavailable/offline
+    };
+
+    recognition.onend = () => {
+      if (!active) return;
+      try {
+        recognition.start();
+      } catch {
+        // ignore restart race
+      }
+    };
+
+    try {
+      recognition.start();
+    } catch {
+      // ignore startup error
+    }
+
+    return () => {
+      active = false;
+      try {
+        recognition.onend = null;
+        recognition.stop();
+      } catch {
+        // ignore stop error
+      }
+    };
+  }, [isRecording, teleprompterPaused, mode, scriptTokens]);
+
   // Sync teleprompter state to floating Electron window
   useEffect(() => {
     window.cuepilot?.syncTeleprompterState?.({
@@ -302,8 +369,9 @@ export function StudioLayout() {
       isRecording,
       scrollSpeed: teleprompterSpeed,
       micRms,
+      spokenWordIndex,
     });
-  }, [segments, activeCueId, completedCueIds, isRecording, teleprompterSpeed, micRms, teleprompterDetached]);
+  }, [segments, activeCueId, completedCueIds, isRecording, teleprompterSpeed, micRms, spokenWordIndex, teleprompterDetached]);
 
   // Recording elapsed timer
   useEffect(() => {
@@ -558,6 +626,7 @@ export function StudioLayout() {
     }
 
     const startMs = Date.now();
+    setSpokenWordIndex(-1);
     startRecordingState(startMs);
     try {
       const wcId = webviewRef.current?.getWebContentsId?.() ?? 0;
@@ -1335,6 +1404,7 @@ export function StudioLayout() {
                 isRecording={isRecording}
                 scrollSpeed={teleprompterSpeed}
                 micRms={micRms}
+                spokenWordIndex={spokenWordIndex}
                 paused={teleprompterPaused}
                 onSpeedChange={setTeleprompterSpeed}
                 onFireNext={() => void executeNextCue()}

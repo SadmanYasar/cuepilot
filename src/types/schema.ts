@@ -204,6 +204,7 @@ export interface TeleprompterSyncState {
   isRecording: boolean;
   scrollSpeed: number;
   micRms: number;
+  spokenWordIndex?: number;
 }
 
 export type TeleprompterCommand = 'fire_next' | 'skip' | 'toggle_pause' | 'dock';

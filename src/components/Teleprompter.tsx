@@ -10,6 +10,7 @@ import {
   SkipForward,
 } from 'lucide-react';
 import type { CompiledAction, ScriptCue, ScriptSegment } from '../types/schema';
+import { normalizeWord } from '../core/teleprompter-tracker';
 
 export interface TeleprompterProps {
   segments: ScriptSegment[];
@@ -20,6 +21,7 @@ export interface TeleprompterProps {
   isRecording: boolean;
   scrollSpeed: number;
   micRms: number;
+  spokenWordIndex?: number;
   paused: boolean;
   detached?: boolean;
   onSpeedChange: (speed: number) => void;
@@ -38,6 +40,7 @@ export function Teleprompter({
   isRecording,
   scrollSpeed,
   micRms,
+  spokenWordIndex = -1,
   paused,
   detached = false,
   onSpeedChange,
@@ -48,6 +51,9 @@ export function Teleprompter({
 }: TeleprompterProps) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const activeRef = useRef<HTMLSpanElement | null>(null);
+  const activeWordRef = useRef<HTMLSpanElement | null>(null);
+  const micRmsRef = useRef(micRms);
+  micRmsRef.current = micRms;
   const resizeDragRef = useRef<{ startY: number; startHeight: number } | null>(null);
   const [dockedHeight, setDockedHeight] = useState<number>(() => {
     try {
@@ -115,27 +121,30 @@ export function Teleprompter({
 
   // Keep active beat comfortably framed inside the prompter bar
   useEffect(() => {
-    if (activeRef.current && scrollRef.current) {
+    if (spokenWordIndex >= 0 && activeWordRef.current && scrollRef.current) {
+      activeWordRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    } else if (activeRef.current && scrollRef.current) {
       activeRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }
-  }, [activeCueId]);
+  }, [activeCueId, spokenWordIndex]);
 
-  // Voice-activity gated gentle auto-scroll when unpaused & speaking
+  // Voice-activity gated smooth auto-scroll fallback when speech-to-word index isn't active
   useEffect(() => {
-    if (paused || micRms < 0.04) return;
+    if (paused || !isRecording || spokenWordIndex >= 0) return;
     let rafId = 0;
     let last = performance.now();
     const tick = (now: number) => {
-      const dt = (now - last) / 1000;
+      const dt = Math.min(0.1, (now - last) / 1000);
       last = now;
-      if (scrollRef.current && micRms >= 0.04) {
-        scrollRef.current.scrollTop += dt * 18 * scrollSpeed * Math.min(2, micRms * 6);
+      const rms = micRmsRef.current;
+      if (scrollRef.current && rms >= 0.015) {
+        scrollRef.current.scrollTop += dt * 28 * scrollSpeed * Math.min(2.2, rms * 14);
       }
       rafId = requestAnimationFrame(tick);
     };
     rafId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(rafId);
-  }, [paused, micRms, scrollSpeed]);
+  }, [paused, isRecording, spokenWordIndex, scrollSpeed]);
 
   const completedCount = completedCueIds.length;
   const totalCueSegments = segments.filter((s) => Boolean(s.cueId)).length;
@@ -261,42 +270,68 @@ export function Teleprompter({
           </p>
         ) : (
           <p className="m-0">
-            {segments.map((seg) => {
-              if (!seg.cueId) {
+            {(() => {
+              let runningWordIdx = 0;
+              return segments.map((seg) => {
+                if (!seg.cueId) {
+                  const words = seg.text.split(/\s+/).filter(Boolean);
+                  return (
+                    <span key={seg.id}>
+                      {words.map((word, wIdx) => {
+                        const normalized = normalizeWord(word);
+                        const tokenIdx = normalized ? runningWordIdx++ : -1;
+                        const isSpoken = tokenIdx >= 0 && spokenWordIndex >= 0 && tokenIdx <= spokenWordIndex;
+                        const isCurrent = tokenIdx >= 0 && spokenWordIndex >= 0 && tokenIdx === spokenWordIndex + 1;
+                        return (
+                          <React.Fragment key={`${seg.id}-w-${wIdx}`}>
+                            <span
+                              ref={isCurrent ? activeWordRef : undefined}
+                              data-testid={isCurrent ? 'teleprompter-current-word' : undefined}
+                              className={
+                                isSpoken
+                                  ? 'text-zinc-500 transition-colors duration-150'
+                                  : isCurrent
+                                    ? 'text-white font-medium bg-indigo-500/30 rounded px-0.5 transition-colors duration-150'
+                                    : 'text-zinc-200/90 transition-colors duration-150'
+                              }
+                            >
+                              {word}
+                            </span>{' '}
+                          </React.Fragment>
+                        );
+                      })}
+                    </span>
+                  );
+                }
+
+                const isCompleted = completedSet.has(seg.cueId);
+                const isActive = seg.cueId === activeCueId;
+                const { action, zoom } = formatChipLabel(seg);
+
                 return (
-                  <span key={seg.id} className="text-zinc-200/90">
-                    {seg.text}{' '}
+                  <span
+                    key={seg.id}
+                    ref={isActive ? activeRef : undefined}
+                    data-testid={isActive ? 'teleprompter-active-beat' : undefined}
+                    className={[
+                      'inline-flex items-center gap-1.5 px-2 py-0.5 mx-0.5 my-0.5 rounded-md text-[11px] align-middle transition-all border',
+                      isCompleted
+                        ? 'bg-white/[0.03] border-white/[0.06] text-zinc-500 line-through opacity-60'
+                        : isActive
+                          ? 'bg-indigo-500/20 border-indigo-400/45 text-indigo-100 shadow-[0_0_12px_rgba(99,102,241,0.25)]'
+                          : 'bg-white/[0.05] border-white/[0.08] text-zinc-300',
+                    ].join(' ')}
+                  >
+                    {isCompleted && <Check className="w-3 h-3 text-emerald-400/80 shrink-0" />}
+                    {isActive && !isCompleted && (
+                      <span className="w-1.5 h-1.5 rounded-full bg-indigo-400 shrink-0" />
+                    )}
+                    <span className="font-medium">{action}</span>
+                    <span className="text-[10px] tabular-nums text-zinc-400">{zoom}</span>
                   </span>
                 );
-              }
-
-              const isCompleted = completedSet.has(seg.cueId);
-              const isActive = seg.cueId === activeCueId;
-              const { action, zoom } = formatChipLabel(seg);
-
-              return (
-                <span
-                  key={seg.id}
-                  ref={isActive ? activeRef : undefined}
-                  data-testid={isActive ? 'teleprompter-active-beat' : undefined}
-                  className={[
-                    'inline-flex items-center gap-1.5 px-2 py-0.5 mx-0.5 my-0.5 rounded-md text-[11px] align-middle transition-all border',
-                    isCompleted
-                      ? 'bg-white/[0.03] border-white/[0.06] text-zinc-500 line-through opacity-60'
-                      : isActive
-                        ? 'bg-indigo-500/20 border-indigo-400/45 text-indigo-100 shadow-[0_0_12px_rgba(99,102,241,0.25)]'
-                        : 'bg-white/[0.05] border-white/[0.08] text-zinc-300',
-                  ].join(' ')}
-                >
-                  {isCompleted && <Check className="w-3 h-3 text-emerald-400/80 shrink-0" />}
-                  {isActive && !isCompleted && (
-                    <span className="w-1.5 h-1.5 rounded-full bg-indigo-400 shrink-0" />
-                  )}
-                  <span className="font-medium">{action}</span>
-                  <span className="text-[10px] tabular-nums text-zinc-400">{zoom}</span>
-                </span>
-              );
-            })}
+              });
+            })()}
           </p>
         )}
       </div>
