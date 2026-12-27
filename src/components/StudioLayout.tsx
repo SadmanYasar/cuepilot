@@ -26,6 +26,7 @@ import { CuePilotLogo } from './CuePilotLogo';
 import { evaluateSpringCamera } from '../core/motion-engine';
 import { GazeTracker, shouldSuspendGaze } from '../core/gaze-tracker';
 import { LiveAudioMonitor } from '../core/live-audio-monitor';
+import { LocalWhisperEngine } from '../core/local-whisper-stt';
 import {
   advanceSpokenWordIndex,
   findTriggeredCueId,
@@ -199,6 +200,7 @@ export function StudioLayout() {
   const transcriptInFlightRef = useRef(false);
   const lastTranscriptAtRef = useRef(0);
   const localSpeechActiveRef = useRef(false);
+  const localWhisperRef = useRef<LocalWhisperEngine | null>(null);
   const transcribeErrorShownRef = useRef(false);
   const [generatingScript, setGeneratingScript] = useState(false);
   const [voiceoverOpen, setVoiceoverOpen] = useState(false);
@@ -548,33 +550,59 @@ export function StudioLayout() {
         onChunk: (wavBase64) => {
           const state = useStudioStore.getState();
           if (state.mode === 'scripted') {
-            // Skip cloud transcription whenever local on-device macOS Speech Recognition is active
+            // 1. macOS native on-device SFSpeechRecognizer handles tracking with ~100ms latency
             if (localSpeechActiveRef.current) return;
 
-            // Fallback cloud transcription (Windows/Linux or if local speech unavailable)
+            // 2. Cross-platform 100% free local Whisper ONNX/WASM (Windows, Linux, or fallback)
             const now = Date.now();
             if (
               !state.teleprompterPaused &&
-              state.settings.geminiApiKey &&
-              window.cuepilot?.transcribeAudioChunk &&
               !transcriptInFlightRef.current &&
-              now - lastTranscriptAtRef.current >= 650
+              now - lastTranscriptAtRef.current >= 900
             ) {
               transcriptInFlightRef.current = true;
               lastTranscriptAtRef.current = now;
-              const cursor = Math.max(0, spokenWordIndexRef.current);
-              const contextHint = scriptTokens
-                .slice(cursor, cursor + 24)
-                .map((t) => t.raw)
-                .join(' ');
-              void window.cuepilot
-                .transcribeAudioChunk({ wavBase64, contextHint })
-                .then((res) => {
-                  if (res?.transcript) {
-                    applySpokenTranscript(res.transcript);
-                  } else if (res?.error && !transcribeErrorShownRef.current) {
-                    transcribeErrorShownRef.current = true;
-                    showToast(`Cloud speech transcription unavailable: ${res.error}`, 'warning');
+
+              if (!localWhisperRef.current) {
+                localWhisperRef.current = new LocalWhisperEngine({
+                  onStatus: (status, detail) => {
+                    if (status === 'loading' && detail) {
+                      showToast('Loading offline Whisper speech model (one-time ~40MB download)…', 'info');
+                    } else if (status === 'ready') {
+                      showToast('Offline Whisper speech tracking ready!', 'success');
+                    }
+                  },
+                });
+              }
+
+              void localWhisperRef.current
+                .transcribeWavBase64(wavBase64)
+                .then((localText) => {
+                  if (localText) {
+                    applySpokenTranscript(localText);
+                    return;
+                  }
+                  // 3. Optional cloud Gemini Flash fallback only if local Whisper failed and key exists
+                  if (
+                    localWhisperRef.current?.getStatus() === 'error' &&
+                    state.settings.geminiApiKey &&
+                    window.cuepilot?.transcribeAudioChunk
+                  ) {
+                    const cursor = Math.max(0, spokenWordIndexRef.current);
+                    const contextHint = scriptTokens
+                      .slice(cursor, cursor + 24)
+                      .map((t) => t.raw)
+                      .join(' ');
+                    return window.cuepilot
+                      .transcribeAudioChunk({ wavBase64, contextHint })
+                      .then((res) => {
+                        if (res?.transcript) {
+                          applySpokenTranscript(res.transcript);
+                        } else if (res?.error && !transcribeErrorShownRef.current) {
+                          transcribeErrorShownRef.current = true;
+                          showToast(`Speech transcription unavailable: ${res.error}`, 'warning');
+                        }
+                      });
                   }
                 })
                 .catch(() => {
