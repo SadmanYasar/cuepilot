@@ -147,6 +147,8 @@ export interface StudioState {
   setScriptMarkdown: (markdown: string) => void;
   parseScriptNow: (markdown?: string) => void;
   setCompiledActions: (actions: CompiledAction[]) => void;
+  upsertCompiledAction: (action: CompiledAction) => void;
+  deleteCue: (cueId: string) => void;
   updateCueZoom: (cueId: string, zoomLevel: number) => void;
   setActiveCueId: (cueId: string | null) => void;
   markCueCompleted: (cueId: string) => void;
@@ -347,6 +349,59 @@ export const useStudioStore = create<StudioState>((set, get) => ({
   setCompiledActions: (actions) => {
     safeWriteJson(STORAGE_KEYS.compiledActions, actions);
     set({ compiledActions: actions });
+  },
+
+  upsertCompiledAction: (action) => {
+    set((state) => {
+      const exists = state.compiledActions.some((a) => a.cueId === action.cueId);
+      const nextActions = exists
+        ? state.compiledActions.map((a) => (a.cueId === action.cueId ? action : a))
+        : [...state.compiledActions, action];
+      safeWriteJson(STORAGE_KEYS.compiledActions, nextActions);
+      return { compiledActions: nextActions };
+    });
+  },
+
+  deleteCue: (cueId) => {
+    const state = get();
+    const cueIndex = state.cues.findIndex((c) => c.id === cueId);
+    if (cueIndex === -1) return;
+
+    // Remove the cueIndex-th inline [...] tag from scriptMarkdown while keeping surrounding prose tidy
+    let seen = 0;
+    const nextMarkdown = state.scriptMarkdown
+      .replace(/\s*\[[^\]\r\n]+\]/g, (match) => {
+        if (seen++ === cueIndex) return '';
+        return match;
+      })
+      .replace(/[ \t]{2,}/g, ' ')
+      .trim();
+
+    const parsed = parseScript(nextMarkdown);
+    // Preserve already-compiled actions for remaining cues by shifting indices past cueIndex
+    const nextCompiled: CompiledAction[] = [];
+    for (let oldIdx = 0; oldIdx < state.cues.length; oldIdx++) {
+      if (oldIdx === cueIndex) continue;
+      const oldCueId = state.cues[oldIdx].id;
+      const newIdx = oldIdx > cueIndex ? oldIdx - 1 : oldIdx;
+      const newCue = parsed.cues[newIdx];
+      const existing = state.compiledActions.find((a) => a.cueId === oldCueId);
+      if (existing && newCue) {
+        nextCompiled.push({ ...existing, cueId: newCue.id });
+      }
+    }
+
+    safeWriteJson(STORAGE_KEYS.script, nextMarkdown);
+    safeWriteJson(STORAGE_KEYS.compiledActions, nextCompiled);
+    set({
+      scriptMarkdown: nextMarkdown,
+      cues: parsed.cues,
+      segments: parsed.segments,
+      compiledActions: nextCompiled,
+      activeCueId: parsed.cues[0]?.id ?? null,
+      completedCueIds: [],
+    });
+    state.showToast('Action removed from script', 'info');
   },
 
   updateCueZoom: (cueId, zoomLevel) => {

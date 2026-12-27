@@ -18,6 +18,7 @@ import {
   Square,
   Target,
   Wand2,
+  X,
   XCircle,
 } from 'lucide-react';
 import { useStudioStore } from '../store/studio-store';
@@ -143,6 +144,8 @@ export function StudioLayout() {
   const setDefaultDemoUrl = useStudioStore((s) => s.setDefaultDemoUrl);
   const setWebviewAttached = useStudioStore((s) => s.setWebviewAttached);
   const setScriptMarkdown = useStudioStore((s) => s.setScriptMarkdown);
+  const upsertCompiledAction = useStudioStore((s) => s.upsertCompiledAction);
+  const deleteCue = useStudioStore((s) => s.deleteCue);
   const updateCueZoom = useStudioStore((s) => s.updateCueZoom);
   const mapActions = useStudioStore((s) => s.mapActions);
   const executeAction = useStudioStore((s) => s.executeAction);
@@ -198,6 +201,7 @@ export function StudioLayout() {
   const transcribeErrorShownRef = useRef(false);
   const [generatingScript, setGeneratingScript] = useState(false);
   const [voiceoverOpen, setVoiceoverOpen] = useState(false);
+  const [pickingInsertKind, setPickingInsertKind] = useState<'click' | 'zoom' | 'type' | null>(null);
   const [urlDraft, setUrlDraft] = useState('');
   const [urlFocused, setUrlFocused] = useState(false);
   const [simInput, setSimInput] = useState('');
@@ -710,6 +714,73 @@ export function StudioLayout() {
       const cursor = start + prefix.length + snippet.length;
       el.setSelectionRange(cursor, cursor);
     });
+  };
+
+  // Pick a real element on the live page, insert the action cue into the script, and mark it Ready immediately
+  const handlePickAndInsertAction = async (kind: 'click' | 'zoom' | 'type') => {
+    const fallbackSnippet =
+      kind === 'click'
+        ? '[click Button Name, zoom 1.6x]'
+        : kind === 'zoom'
+          ? '[zoom 1.6x on Section]'
+          : '[type "text" into Field]';
+
+    if (!window.cuepilot?.pickElement) {
+      insertSnippet(fallbackSnippet);
+      return;
+    }
+
+    setPickingInsertKind(kind);
+    showToast(`Click any element on the page to add this ${kind} action (Esc to cancel)`, 'info');
+    try {
+      const picked = await window.cuepilot.pickElement();
+      if (!picked) {
+        showToast('Element pick cancelled', 'info');
+        return;
+      }
+
+      const rawLabel = (picked.label || picked.selector || 'Element')
+        .replace(/[\[\]\r\n]+/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, 40);
+
+      const snippet =
+        kind === 'click'
+          ? `[click ${rawLabel}, zoom 1.6x]`
+          : kind === 'zoom'
+            ? `[zoom 1.6x on ${rawLabel}]`
+            : `[type "your text" into ${rawLabel}, zoom 1.5x]`;
+
+      const beforeIds = new Set(useStudioStore.getState().cues.map((c) => c.id));
+      insertSnippet(snippet);
+
+      // Find the newly parsed cue and attach its verified selector + bounding box immediately
+      const afterCues = useStudioStore.getState().cues;
+      const addedCue =
+        afterCues.find((c) => !beforeIds.has(c.id)) ?? afterCues[afterCues.length - 1];
+      if (addedCue) {
+        const cx = picked.boundingBox.x + picked.boundingBox.width / 2;
+        const cy = picked.boundingBox.y + picked.boundingBox.height / 2;
+        upsertCompiledAction({
+          cueId: addedCue.id,
+          actionType: kind === 'zoom' ? 'zoom_only' : kind,
+          selector: picked.selector,
+          boundingBox: picked.boundingBox,
+          fallbackCoords: { x: cx, y: cy },
+          zoomLevel: kind === 'type' ? 1.5 : 1.6,
+          textToType: kind === 'type' ? 'your text' : undefined,
+          verified: true,
+          targetLabel: rawLabel,
+        });
+      }
+      showToast(`Added ${kind} action on "${rawLabel}"`, 'success');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      showToast(`Could not pick element: ${msg}`, 'error');
+    } finally {
+      setPickingInsertKind(null);
+    }
   };
 
   // Automated synced video recording driven by ElevenLabs TTS audio + aligned cue timestamps
@@ -1245,30 +1316,46 @@ export function StudioLayout() {
                     className="w-full p-3 rounded-xl bg-[#0d0d10] border border-white/[0.07] focus:border-indigo-400/50 focus:outline-none text-[13px] leading-relaxed text-zinc-200 resize-none"
                   />
 
-                  {/* Friendly Quick-Insert Action Bar */}
-                  <div className="flex items-center gap-1.5 flex-wrap">
-                    <span className="text-[10.5px] text-zinc-500 mr-0.5">Insert:</span>
-                    <button
-                      type="button"
-                      onClick={() => insertSnippet('[click Button Name, zoom 1.6x]')}
-                      className="px-2 py-0.5 rounded-md bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.07] text-[10.5px] text-zinc-300"
-                    >
-                      + Click
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => insertSnippet('[zoom 1.6x on Section]')}
-                      className="px-2 py-0.5 rounded-md bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.07] text-[10.5px] text-zinc-300"
-                    >
-                      + Zoom
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => insertSnippet('[type "text" into Field]')}
-                      className="px-2 py-0.5 rounded-md bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.07] text-[10.5px] text-zinc-300"
-                    >
-                      + Type
-                    </button>
+                  {/* Friendly Quick-Insert Action Bar (picks real element on page) */}
+                  <div className="space-y-1.5">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="text-[10.5px] text-zinc-500 mr-0.5">Add action:</span>
+                      <button
+                        type="button"
+                        disabled={pickingInsertKind !== null}
+                        onClick={() => void handlePickAndInsertAction('click')}
+                        data-testid="btn-insert-click"
+                        title="Pick an element on the page to click and zoom"
+                        className="px-2 py-0.5 rounded-md bg-white/[0.05] hover:bg-indigo-500/20 border border-white/[0.07] hover:border-indigo-400/35 text-[10.5px] text-zinc-300 hover:text-indigo-200 disabled:opacity-50"
+                      >
+                        + Click
+                      </button>
+                      <button
+                        type="button"
+                        disabled={pickingInsertKind !== null}
+                        onClick={() => void handlePickAndInsertAction('zoom')}
+                        data-testid="btn-insert-zoom"
+                        title="Pick an element or section on the page to zoom onto"
+                        className="px-2 py-0.5 rounded-md bg-white/[0.05] hover:bg-indigo-500/20 border border-white/[0.07] hover:border-indigo-400/35 text-[10.5px] text-zinc-300 hover:text-indigo-200 disabled:opacity-50"
+                      >
+                        + Zoom
+                      </button>
+                      <button
+                        type="button"
+                        disabled={pickingInsertKind !== null}
+                        onClick={() => void handlePickAndInsertAction('type')}
+                        data-testid="btn-insert-type"
+                        title="Pick an input field on the page to type into"
+                        className="px-2 py-0.5 rounded-md bg-white/[0.05] hover:bg-indigo-500/20 border border-white/[0.07] hover:border-indigo-400/35 text-[10.5px] text-zinc-300 hover:text-indigo-200 disabled:opacity-50"
+                      >
+                        + Type
+                      </button>
+                    </div>
+                    {pickingInsertKind && (
+                      <div className="px-2.5 py-1.5 rounded-lg bg-indigo-500/15 border border-indigo-400/35 text-[11px] text-indigo-200">
+                        Click any element on the page to target your <strong>{pickingInsertKind}</strong> action (Esc to cancel).
+                      </div>
+                    )}
                   </div>
 
                   <button
@@ -1404,6 +1491,16 @@ export function StudioLayout() {
                               aria-label="Pick element on page"
                             >
                               <Target className="w-3 h-3" />
+                            </button>
+                            <button
+                              type="button"
+                              data-testid={`btn-delete-cue-${idx}`}
+                              onClick={() => deleteCue(cue.id)}
+                              className="p-1.5 rounded-md bg-white/[0.05] hover:bg-red-500/20 text-zinc-400 hover:text-red-300"
+                              title="Remove action from script"
+                              aria-label="Remove action"
+                            >
+                              <X className="w-3 h-3" />
                             </button>
                           </div>
                         </div>
