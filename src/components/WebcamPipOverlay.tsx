@@ -86,59 +86,72 @@ export function WebcamPipOverlay({ enabled, onClose, onError }: WebcamPipOverlay
     setSizePx((prev) => (prev === 112 ? 136 : prev === 136 ? 172 : 112));
   };
 
+  const isTopCorner = corner === 'top-left' || corner === 'top-right';
+
   return (
     <div
       data-testid="webcam-pip-overlay"
-      style={{ width: `${sizePx}px`, height: `${sizePx}px` }}
-      className={[
-        'group absolute z-30 overflow-hidden border-2 border-white/25 shadow-[0_14px_40px_rgba(0,0,0,0.65)] bg-black transition-all duration-200',
-        CORNER_POS[corner],
-        shape === 'circle' ? 'rounded-full' : 'rounded-2xl',
-      ].join(' ')}
+      className={['group absolute z-30 flex flex-col items-center', CORNER_POS[corner]].join(' ')}
     >
-      <video
-        ref={videoRef}
-        muted
-        playsInline
-        className="w-full h-full object-cover scale-x-[-1]"
-      />
+      {/* Clipped video bubble */}
+      <div
+        style={{ width: `${sizePx}px`, height: `${sizePx}px` }}
+        className={[
+          'overflow-hidden border-2 border-white/25 shadow-[0_14px_40px_rgba(0,0,0,0.65)] bg-black transition-all duration-200',
+          shape === 'circle' ? 'rounded-full' : 'rounded-2xl',
+        ].join(' ')}
+      >
+        <video
+          ref={videoRef}
+          muted
+          playsInline
+          className="w-full h-full object-cover scale-x-[-1]"
+        />
+      </div>
 
-      {/* Hover quick controls */}
-      <div className="opacity-0 group-hover:opacity-100 transition-opacity absolute inset-x-0 bottom-2 flex items-center justify-center gap-1 px-2">
-        <button
-          type="button"
-          onClick={() => setShape((s) => (s === 'circle' ? 'rounded' : 'circle'))}
-          className="p-1 rounded-full bg-black/70 hover:bg-black/90 text-white border border-white/15"
-          title="Toggle circle / rounded shape"
-          aria-label="Toggle camera shape"
-        >
-          {shape === 'circle' ? <Square className="w-2.5 h-2.5" /> : <Circle className="w-2.5 h-2.5" />}
-        </button>
-        <button
-          type="button"
-          onClick={cycleCorner}
-          className="px-1.5 py-0.5 rounded-full bg-black/70 hover:bg-black/90 text-[9px] font-medium text-white border border-white/15"
-          title="Move to next corner"
-        >
-          Move
-        </button>
-        <button
-          type="button"
-          onClick={cycleSize}
-          className="px-1.5 py-0.5 rounded-full bg-black/70 hover:bg-black/90 text-[9px] font-medium text-white border border-white/15"
-          title="Resize bubble"
-        >
-          Size
-        </button>
-        <button
-          type="button"
-          onClick={onClose}
-          className="p-1 rounded-full bg-black/70 hover:bg-red-500/80 text-white border border-white/15"
-          title="Turn off camera"
-          aria-label="Turn off camera"
-        >
-          <X className="w-2.5 h-2.5" />
-        </button>
+      {/* Unclipped floating pill toolbar outside the circular mask (with hover bridge) */}
+      <div
+        className={[
+          'opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity absolute left-1/2 -translate-x-1/2',
+          isTopCorner ? 'top-full pt-2' : 'bottom-full pb-2',
+        ].join(' ')}
+      >
+        <div className="flex items-center gap-1 px-2 py-1 rounded-full bg-[#141418]/95 backdrop-blur-md border border-white/15 shadow-xl whitespace-nowrap">
+          <button
+            type="button"
+            onClick={() => setShape((s) => (s === 'circle' ? 'rounded' : 'circle'))}
+            className="p-1 rounded-full hover:bg-white/15 text-zinc-200 hover:text-white transition-colors"
+            title="Toggle circle / rounded shape"
+            aria-label="Toggle camera shape"
+          >
+            {shape === 'circle' ? <Square className="w-3 h-3" /> : <Circle className="w-3 h-3" />}
+          </button>
+          <button
+            type="button"
+            onClick={cycleCorner}
+            className="px-2 py-0.5 rounded-full hover:bg-white/15 text-[10px] font-medium text-zinc-200 hover:text-white transition-colors"
+            title="Move to next corner"
+          >
+            Move
+          </button>
+          <button
+            type="button"
+            onClick={cycleSize}
+            className="px-2 py-0.5 rounded-full hover:bg-white/15 text-[10px] font-medium text-zinc-200 hover:text-white transition-colors"
+            title="Resize bubble"
+          >
+            Size
+          </button>
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-1 rounded-full hover:bg-red-500/80 text-zinc-300 hover:text-white transition-colors"
+            title="Turn off camera"
+            aria-label="Turn off camera"
+          >
+            <X className="w-3 h-3" />
+          </button>
+        </div>
       </div>
     </div>
   );
