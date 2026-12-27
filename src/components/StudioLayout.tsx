@@ -972,8 +972,8 @@ export function StudioLayout() {
   };
 
   const skipCountdownAndStart = () => {
-    cancelCountdown();
     void beginRecordingNow();
+    cancelCountdown();
   };
 
   // Start / stop clean viewport recording
@@ -1025,8 +1025,9 @@ export function StudioLayout() {
       countdownTimerRef.current = window.setInterval(() => {
         remaining -= 1;
         if (remaining <= 0) {
-          cancelCountdown();
+          // Flip isRecording=true BEFORE clearing countdownVal so speechShouldRun never dips to false!
           void beginRecordingNow();
+          cancelCountdown();
         } else {
           setCountdownVal(remaining);
         }
