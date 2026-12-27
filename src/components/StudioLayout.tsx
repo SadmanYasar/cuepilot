@@ -27,7 +27,11 @@ import { CuePilotLogo } from './CuePilotLogo';
 import { evaluateSpringCamera } from '../core/motion-engine';
 import { GazeTracker, shouldSuspendGaze } from '../core/gaze-tracker';
 import { LiveAudioMonitor } from '../core/live-audio-monitor';
-import { LocalWhisperEngine, type LocalWhisperStatus } from '../core/local-whisper-stt';
+import {
+  GrowingSpeechWindow,
+  LocalWhisperEngine,
+  type LocalWhisperStatus,
+} from '../core/local-whisper-stt';
 import {
   advanceSpokenWordIndex,
   findTriggeredCueId,
@@ -205,6 +209,7 @@ export function StudioLayout() {
   const localSpeechActiveRef = useRef(false);
   const [localSpeechReady, setLocalSpeechReady] = useState(false);
   const localWhisperRef = useRef<LocalWhisperEngine | null>(null);
+  const speechWindowRef = useRef<GrowingSpeechWindow>(new GrowingSpeechWindow());
   const [whisperStatus, setWhisperStatus] = useState<LocalWhisperStatus>('idle');
   const [whisperProgress, setWhisperProgress] = useState(0);
   const [whisperError, setWhisperError] = useState<string | null>(null);
@@ -669,43 +674,40 @@ export function StudioLayout() {
       return;
     }
 
+    speechWindowRef.current.reset();
     const monitor = new LiveAudioMonitor(
       {
         onRms: (rms) => setMicRms(rms),
+        onPcm16k: (samples16k, rms) => {
+          const state = useStudioStore.getState();
+          if (state.mode !== 'scripted' || state.teleprompterPaused) return;
+          // 1. macOS native on-device SFSpeechRecognizer handles tracking when authorized
+          if (localSpeechActiveRef.current) return;
+
+          // 2. Textream-style 24s growing utterance window -> FP32-encoder Local Whisper ONNX/WASM
+          const windowSamples = speechWindowRef.current.push(samples16k, rms);
+          if (!windowSamples) return;
+          if (transcriptInFlightRef.current) return;
+          if (localWhisperRef.current?.getStatus() !== 'ready') return;
+
+          transcriptInFlightRef.current = true;
+          lastTranscriptAtRef.current = Date.now();
+          void localWhisperRef.current
+            .transcribeFloat32(windowSamples)
+            .then((localText) => {
+              if (localText) {
+                applySpokenTranscript(localText);
+              }
+            })
+            .catch(() => {
+              // ignore transient transcription failures
+            })
+            .finally(() => {
+              transcriptInFlightRef.current = false;
+            });
+        },
         onChunk: (wavBase64) => {
           const state = useStudioStore.getState();
-          if (state.mode === 'scripted') {
-            // 1. macOS native on-device SFSpeechRecognizer handles tracking with ~100ms latency
-            if (localSpeechActiveRef.current) return;
-
-            // 2. Cross-platform 100% free local Whisper ONNX/WASM (pre-loaded at app launch — NEVER cold-downloads mid-recording!)
-            const now = Date.now();
-            if (
-              !state.teleprompterPaused &&
-              !transcriptInFlightRef.current &&
-              now - lastTranscriptAtRef.current >= 650
-            ) {
-              if (localWhisperRef.current?.getStatus() === 'ready') {
-                transcriptInFlightRef.current = true;
-                lastTranscriptAtRef.current = now;
-                void localWhisperRef.current
-                  .transcribeWavBase64(wavBase64)
-                  .then((localText) => {
-                    if (localText) {
-                      applySpokenTranscript(localText);
-                    }
-                  })
-                  .catch(() => {
-                    // ignore transient transcription failures
-                  })
-                  .finally(() => {
-                    transcriptInFlightRef.current = false;
-                  });
-              }
-            }
-            return;
-          }
-
           if (
             state.mode === 'freestyle' &&
             !state.settings.simulationMode &&

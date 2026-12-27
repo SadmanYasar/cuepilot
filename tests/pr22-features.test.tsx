@@ -11,6 +11,9 @@ import { WebcamPipOverlay } from '../src/components/WebcamPipOverlay';
 import { VoiceoverModal } from '../src/components/VoiceoverModal';
 import { ReadinessModal } from '../src/components/ReadinessModal';
 import { EditExportView } from '../src/components/EditExportView';
+import { GrowingSpeechWindow } from '../src/core/local-whisper-stt';
+import { advanceSpokenWordIndex, tokenizeScriptSegments } from '../src/core/teleprompter-tracker';
+import { parseScript } from '../src/core/script-parser';
 
 describe('PR #22 runtime features & UI regressions', () => {
   beforeEach(() => {
@@ -252,5 +255,34 @@ describe('PR #22 runtime features & UI regressions', () => {
     expect(getByTestId('btn-edit-export-mp4')).toBeTruthy();
     expect(getByText('Aurora')).toBeTruthy();
     fireEvent.click(getByText('Aurora'));
+  });
+
+  it('GrowingSpeechWindow drops leading silence, keeps full sentence context, and rolls with overlap', () => {
+    const win = new GrowingSpeechWindow({
+      sampleRate: 16000,
+      maxSeconds: 3,
+      overlapSeconds: 1,
+      emitIntervalSeconds: 1,
+      voiceThreshold: 0.005,
+    });
+
+    // Leading silence is dropped
+    const silence = new Float32Array(16000);
+    expect(win.push(silence, 0.001)).toBeNull();
+
+    // 1s of speech emits 16,000 samples
+    const speech1 = new Float32Array(16000).fill(0.1);
+    const out1 = win.push(speech1, 0.1);
+    expect(out1?.length).toBe(16000);
+
+    // Next 1s of speech emits growing 32,000 samples (full sentence context!)
+    const out2 = win.push(speech1, 0.1);
+    expect(out2?.length).toBe(32000);
+
+    // Compound word matching: "Welcome to Pulse Metrics" advances through "PulseMetrics"
+    const parsed = parseScript('Welcome to PulseMetrics. Let us check analytics.');
+    const tokens = tokenizeScriptSegments(parsed.segments);
+    const nextIdx = advanceSpokenWordIndex(tokens, -1, 'Welcome to Pulse Metrics');
+    expect(tokens[nextIdx]?.normalized).toBe('pulsemetrics');
   });
 });

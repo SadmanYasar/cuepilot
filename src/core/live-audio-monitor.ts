@@ -56,6 +56,8 @@ export function computeFrameRms(samples: Float32Array): number {
 export interface LiveAudioMonitorCallbacks {
   onRms: (rms: number) => void;
   onChunk: (wavBase64: string, rms: number) => void;
+  /** Optional raw 16kHz mono Float32 PCM stream for full-context local Whisper windows. */
+  onPcm16k?: (samples16k: Float32Array, rms: number) => void;
   onError?: (err: Error) => void;
 }
 
@@ -120,6 +122,7 @@ export class LiveAudioMonitor {
     }
 
     this.callbacks.onRms(frameRms);
+    this.callbacks.onPcm16k?.(downsampled, frameRms);
 
     if (this.buffer.consumeStep()) {
       const inSpeech = this.lastVoiceMs > 0 && nowMs - this.lastVoiceMs <= this.trailingGraceMs;

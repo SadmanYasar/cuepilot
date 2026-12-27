@@ -80,28 +80,42 @@ export function advanceSpokenWordIndex(
   if (searchStart >= tokens.length) return currentCursor;
   const searchEnd = Math.min(tokens.length - 1, searchStart + lookahead);
 
-  // Inspect the tail of the spoken transcript (most recent 8 words)
-  const tail = spokenWords.slice(-8);
+  // Inspect the tail of the spoken transcript (most recent 12 words)
+  const tail = spokenWords.slice(-12);
 
   // 1. Prefer a 2-word phrase match in the lookahead window (very high precision)
   if (tail.length >= 2) {
     for (let t = tail.length - 1; t >= 1; t--) {
       const wPrev = tail[t - 1];
       const wCurr = tail[t];
-      for (let i = searchEnd; i >= searchStart + 1; i--) {
-        if (wordsMatch(wPrev, tokens[i - 1].normalized) && wordsMatch(wCurr, tokens[i].normalized)) {
+      const joined = `${wPrev}${wCurr}`;
+      for (let i = searchEnd; i >= searchStart; i--) {
+        // Compound word match (e.g. spoken "pulse metrics" -> script "PulseMetrics")
+        if (joined.length >= 6 && wordsMatch(joined, tokens[i].normalized)) {
+          return i;
+        }
+        if (
+          i >= searchStart + 1 &&
+          wordsMatch(wPrev, tokens[i - 1].normalized) &&
+          wordsMatch(wCurr, tokens[i].normalized)
+        ) {
           return i;
         }
       }
     }
   }
 
-  // 2. Fallback: single-word match on the very next 1–4 words (keeps responsiveness crisp)
+  // 2. Fallback: single-word match on the very next 1–4 words (check last 3 spoken words so
+  // a trailing filler word or punctuation artifact doesn't mask a freshly spoken script word)
   const nearEnd = Math.min(searchEnd, searchStart + 3);
-  const lastWord = tail[tail.length - 1];
-  for (let i = nearEnd; i >= searchStart; i--) {
-    if (wordsMatch(lastWord, tokens[i].normalized)) {
-      return i;
+  const recentTail = tail.slice(-3);
+  for (let t = recentTail.length - 1; t >= 0; t--) {
+    const word = recentTail[t];
+    if (word.length < 3 && t < recentTail.length - 1) continue;
+    for (let i = nearEnd; i >= searchStart; i--) {
+      if (wordsMatch(word, tokens[i].normalized)) {
+        return i;
+      }
     }
   }
 
