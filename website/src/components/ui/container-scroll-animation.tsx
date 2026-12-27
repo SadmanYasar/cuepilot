@@ -23,16 +23,16 @@ export function ContainerScroll({
     return () => window.removeEventListener('resize', checkMobile);
   }, []);
 
-  const scaleDimensions = () => (isMobile ? [0.88, 1] : [1.04, 1]);
+  const scaleDimensions = () => (isMobile ? [0.96, 1] : [1.03, 1]);
 
-  const rotate = useTransform(scrollYProgress, [0, 0.72], [16, 0]);
+  const rotate = useTransform(scrollYProgress, [0, 0.72], isMobile ? [6, 0] : [14, 0]);
   const scale = useTransform(scrollYProgress, [0, 0.72], scaleDimensions());
-  const translate = useTransform(scrollYProgress, [0, 0.72], [0, -32]);
+  const translate = useTransform(scrollYProgress, [0, 0.72], isMobile ? [0, 0] : [0, -24]);
 
   return (
     <div
       ref={containerRef}
-      className="relative flex flex-col items-center justify-center px-3 md:px-10 pt-24 pb-16 md:pt-28 md:pb-24"
+      className="relative flex flex-col items-center justify-center px-3 sm:px-6 md:px-10 pt-28 sm:pt-32 md:pt-36 pb-14 md:pb-24"
     >
       <div className="w-full max-w-7xl mx-auto relative" style={{ perspective: '1200px' }}>
         <Header translate={translate} titleComponent={titleComponent} />

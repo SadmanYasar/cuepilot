@@ -78,6 +78,14 @@ export function CuePilotPreview() {
   const [stepIdx, setStepIdx] = useState(0);
   const [rippleKey, setRippleKey] = useState(0);
   const [paused, setPaused] = useState(false);
+  const [isCompact, setIsCompact] = useState(false);
+
+  useEffect(() => {
+    const check = () => setIsCompact(window.innerWidth < 640);
+    check();
+    window.addEventListener('resize', check);
+    return () => window.removeEventListener('resize', check);
+  }, []);
 
   useEffect(() => {
     if (paused) return;
@@ -100,7 +108,7 @@ export function CuePilotPreview() {
   };
 
   return (
-    <div className="w-full aspect-[16/10] bg-[#121215] text-zinc-100 flex flex-col select-none text-left overflow-hidden">
+    <div className="w-full aspect-[4/3] sm:aspect-[16/10] bg-[#121215] text-zinc-100 flex flex-col select-none text-left overflow-hidden">
       {/* Native macOS Unified Titlebar */}
       <div className="h-9 md:h-10 shrink-0 px-3 bg-[#16161b] border-b border-white/[0.07] flex items-center justify-between gap-2">
         <div className="flex items-center gap-3">
@@ -210,25 +218,29 @@ export function CuePilotPreview() {
           <div className="relative flex-1 min-h-0 rounded-lg overflow-hidden ring-1 ring-white/[0.1] bg-[#0f1016]">
             <motion.div
               className="absolute inset-0 origin-center"
-              animate={{
-                scale: step.zoom,
-                x: `${(50 - step.focusX) * 0.48}%`,
-                y: `${(50 - step.focusY) * 0.48}%`,
-              }}
+              animate={
+                isCompact
+                  ? { scale: 1.04, x: '0%', y: '0%' }
+                  : {
+                      scale: step.zoom,
+                      x: `${(50 - step.focusX) * 0.48}%`,
+                      y: `${(50 - step.focusY) * 0.48}%`,
+                    }
+              }
               transition={{ type: 'spring', stiffness: 120, damping: 22 }}
             >
               {/* Mock Acme Cloud Target SaaS */}
               <div className="w-full h-full flex flex-col bg-[#0f1117]">
                 {/* App Top Nav */}
-                <div className="h-9 px-4 border-b border-white/[0.07] flex items-center justify-between text-[10px]">
-                  <div className="flex items-center gap-4">
-                    <span className="font-semibold text-zinc-100">Acme Cloud</span>
-                    <div className="flex items-center gap-2">
+                <div className="h-8 sm:h-9 px-2.5 sm:px-4 border-b border-white/[0.07] flex items-center justify-between text-[9px] sm:text-[10px]">
+                  <div className="flex items-center gap-2 sm:gap-4 min-w-0">
+                    <span className="font-semibold text-zinc-100 shrink-0">Acme Cloud</span>
+                    <div className="flex items-center gap-1 sm:gap-2">
                       {(['overview', 'analytics', 'billing'] as const).map((t) => (
                         <span
                           key={t}
                           className={[
-                            'px-2 py-0.5 rounded capitalize',
+                            'px-1.5 sm:px-2 py-0.5 rounded capitalize',
                             step.tab === t
                               ? 'bg-indigo-500/20 text-indigo-200 border border-indigo-400/30'
                               : 'text-zinc-500',
@@ -243,26 +255,26 @@ export function CuePilotPreview() {
                 </div>
 
                 {/* App Body */}
-                <div className="flex-1 p-3 md:p-4 grid grid-cols-3 gap-2.5 content-start">
-                  <div className="p-2.5 rounded-lg bg-white/[0.03] border border-white/[0.07]">
-                    <div className="text-[8.5px] text-zinc-500">MRR</div>
-                    <div className="text-sm font-semibold text-zinc-100 mt-0.5">$148,920</div>
-                    <div className="text-[8px] text-emerald-400 mt-0.5">+24.8% MoM</div>
+                <div className="flex-1 p-2 sm:p-3 md:p-4 grid grid-cols-3 gap-1.5 sm:gap-2.5 content-start">
+                  <div className="p-2 sm:p-2.5 rounded-lg bg-white/[0.03] border border-white/[0.07] min-w-0">
+                    <div className="text-[8px] sm:text-[8.5px] text-zinc-500 truncate">MRR</div>
+                    <div className="text-[11px] sm:text-sm font-semibold text-zinc-100 mt-0.5 truncate">$148,920</div>
+                    <div className="text-[7.5px] sm:text-[8px] text-emerald-400 mt-0.5 truncate">+24.8% MoM</div>
                   </div>
-                  <div className="p-2.5 rounded-lg bg-white/[0.03] border border-white/[0.07]">
-                    <div className="text-[8.5px] text-zinc-500">Net Retention</div>
-                    <div className="text-sm font-semibold text-zinc-100 mt-0.5">132.4%</div>
-                    <div className="text-[8px] text-emerald-400 mt-0.5">+4.1 pts</div>
+                  <div className="p-2 sm:p-2.5 rounded-lg bg-white/[0.03] border border-white/[0.07] min-w-0">
+                    <div className="text-[8px] sm:text-[8.5px] text-zinc-500 truncate">Retention</div>
+                    <div className="text-[11px] sm:text-sm font-semibold text-zinc-100 mt-0.5 truncate">132.4%</div>
+                    <div className="text-[7.5px] sm:text-[8px] text-emerald-400 mt-0.5 truncate">+4.1 pts</div>
                   </div>
-                  <div className="p-2.5 rounded-lg bg-white/[0.03] border border-white/[0.07] flex flex-col justify-between">
-                    <div className="text-[8.5px] text-zinc-500">Plan</div>
-                    <div className="mt-1 px-2 py-1 rounded bg-indigo-500 text-[9px] font-semibold text-white text-center">
-                      Upgrade Plan
+                  <div className="p-2 sm:p-2.5 rounded-lg bg-white/[0.03] border border-white/[0.07] flex flex-col justify-between min-w-0">
+                    <div className="text-[8px] sm:text-[8.5px] text-zinc-500 truncate">Plan</div>
+                    <div className="mt-1 px-1.5 sm:px-2 py-1 rounded bg-indigo-500 text-[8px] sm:text-[9px] font-semibold text-white text-center truncate">
+                      Upgrade
                     </div>
                   </div>
 
                   {/* Chart / Billing Row */}
-                  <div className="col-span-3 p-3 rounded-lg bg-white/[0.025] border border-white/[0.06] h-24 md:h-28 flex items-end gap-2">
+                  <div className="col-span-3 p-2.5 sm:p-3 rounded-lg bg-white/[0.025] border border-white/[0.06] h-16 sm:h-24 md:h-28 flex items-end gap-1.5 sm:gap-2">
                     {[38, 52, 46, 65, 58, 76, 84, 92].map((h, i) => (
                       <div
                         key={i}

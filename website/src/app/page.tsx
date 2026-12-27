@@ -13,7 +13,7 @@ import {
   Lock,
   MessageSquareText,
   Mic,
-  MousePointerClick,
+  Sliders,
   Sparkles,
   Wand2,
   X,
@@ -35,33 +35,33 @@ type OsLabel = 'macOS' | 'Windows' | 'Linux';
 const WORKFLOW_STEPS = [
   {
     step: '01',
-    title: 'Write your script with inline cues',
-    subtitle: 'Natural English — no selectors, no coordinates.',
+    title: 'Generate a script with AI — or paste your own',
+    subtitle: 'Inspect your live web app in one click, then edit freely.',
     description:
-      'Drop bracketed cues like [click billing tab, zoom 1.6x] directly inside your talking points. CuePilot parses every beat into a clean checklist alongside your teleprompter.',
+      'Load your web app and click Generate with AI to draft a walkthrough script with inline cues like [click Analytics, zoom 1.6x] — or write your own script and add, edit, or delete actions anytime.',
     image: '/cuepilot/assets/layers/scene2-map.webp',
-    badge: 'Scripted Mode',
-    points: ['Markdown-friendly inline tags', 'Editable zoom levels per beat', 'Works even when you ad-lib'],
+    badge: 'Script & Cues',
+    points: ['One-click AI script drafting', 'Quick-insert +Click, +Zoom & +Type chips', 'Works offline with starter templates'],
   },
   {
     step: '02',
-    title: 'Map the live page with Gemini 4',
-    subtitle: 'Offline AI pass compiles deterministic Playwright selectors.',
+    title: 'Map actions & check your microphone',
+    subtitle: 'Resolve selectors on the live viewport before hitting Record.',
     description:
-      'Click Map Actions once. Gemini Computer Use inspects the live embedded Chromium view, resolves each cue to a verified selector and bounding box, and steps through state changes automatically.',
+      'Click Map Actions to locate every cue on your embedded Chromium viewport and tune per-beat zoom levels. Pick your microphone input and test live levels in one click before recording.',
     image: '/cuepilot/assets/layers/scene3-speak.webp',
-    badge: 'Verified Selectors',
-    points: ['Zero OS accessibility prompts', 'Live preview & manual re-pick', 'State-aware across modals & tabs'],
+    badge: 'Prep & Mic Check',
+    points: ['Verified bounding boxes & manual re-pick', 'Built-in microphone picker & level meter', 'Pre-record macOS permission check'],
   },
   {
     step: '03',
     title: 'Speak naturally. Export at 60fps.',
-    subtitle: 'Sub-200ms audio conductor + cinematic auto-zoom.',
+    subtitle: 'On-device word highlighting + automatic Bezier actions.',
     description:
-      'Read your teleprompter hands-free. Gemini Decisions API triggers humanized Bezier cursor glides only when you mean it—then CuePilot renders a crisp 1080p 60fps MP4 with smooth spring zooms.',
+      'Read from the docked or Float Under Camera teleprompter. On-device macOS Speech Recognition highlights each word you speak and triggers smooth Bezier cursor clicks right on beat — then export a 1080p 60fps MP4.',
     image: '/cuepilot/assets/layers/scene4-export.webp',
-    badge: 'Export Studio',
-    points: ['Negation & UI-ready guardrails', 'Editable camera zoom keyframes', 'Synced mic audio + WebM/MP4'],
+    badge: 'Record & Export',
+    points: ['Free on-device macOS speech tracking', 'Editable Camera Timeline zoom keyframes', 'Local 1080p 60fps H.264 MP4 export'],
   },
 ];
 
@@ -94,20 +94,20 @@ const PLATFORMS = [
 
 const FAQS = [
   {
-    q: 'Do I need to pay for a CuePilot subscription?',
-    a: 'No. CuePilot is free and open source under GPL-3.0. You bring your own Gemini API key stored locally on your machine.',
+    q: 'Do I need a paid subscription or API credits to use CuePilot?',
+    a: 'No. CuePilot is free and open source under GPL-3.0. On macOS, live word-by-word teleprompter tracking and cue triggering run 100% locally on-device with Apple Speech Recognition — zero API credits needed. Adding a Gemini API key is optional for AI script generation and smart element mapping.',
   },
   {
     q: 'Why does macOS say the app is from an unidentified developer?',
     a: 'Community builds are not yet notarized with a paid Apple Developer certificate. After dragging CuePilot to Applications, run the one-line xattr command in the All Platforms modal to open it normally.',
   },
   {
-    q: 'What happens if I paraphrase or pause while speaking?',
-    a: 'The live Decisions API evaluates semantic intent from rolling 2.5-second audio windows rather than exact keyword matching. It also checks negation ("don’t click this yet") and UI visibility before firing.',
+    q: 'How does the teleprompter know when to click?',
+    a: 'CuePilot tracks your spoken words forward through the script and triggers each mapped [action] right as you reach it — with negation guardrails ("don’t click yet", "skip this") so you stay in control, plus ⌘↵ to trigger manually anytime.',
   },
   {
     q: 'Can I edit the zoom keyframes after recording?',
-    a: 'Yes. Every automated click logs a timestamped event on the Camera Timeline. You can drag, delete, or add zoom keyframes before exporting to 1080p 60fps MP4.',
+    a: 'Yes. Every automated click logs a zoom block on the Camera Timeline. You can drag, add, delete (Delete/Backspace or right-click), or clear zoom keyframes before exporting to 1080p 60fps MP4.',
   },
 ];
 
@@ -151,13 +151,13 @@ export default function HomePage() {
       <div className="pointer-events-none fixed inset-0 bg-dot-subtle opacity-35" />
 
       {/* Floating glass navbar */}
-      <header className="fixed top-4 inset-x-0 z-40 px-4">
+      <header className="fixed top-3 sm:top-4 inset-x-0 z-40 px-3 sm:px-4">
         <nav
           aria-label="Primary"
-          className="mx-auto max-w-4xl flex items-center justify-between gap-4 rounded-full border border-white/[0.09] bg-[#0e0e12]/75 px-4 py-2 backdrop-blur-xl shadow-[0_10px_40px_rgba(0,0,0,0.45)]"
+          className="mx-auto max-w-4xl flex items-center justify-between gap-3 rounded-full border border-white/[0.09] bg-[#0e0e12]/80 px-3.5 sm:px-4 py-2 backdrop-blur-xl shadow-[0_10px_40px_rgba(0,0,0,0.45)]"
         >
-          <a href="#top" className="flex items-center gap-2.5 text-sm font-semibold tracking-tight text-white">
-            <CuePilotLogo size={26} className="shrink-0 drop-shadow-[0_0_12px_rgba(99,102,241,0.45)]" />
+          <a href="#top" className="flex items-center gap-2 text-sm font-semibold tracking-tight text-white">
+            <CuePilotLogo size={24} className="shrink-0 drop-shadow-[0_0_12px_rgba(99,102,241,0.45)]" />
             <span>CuePilot</span>
           </a>
 
@@ -191,7 +191,7 @@ export default function HomePage() {
               href={RELEASES_URL}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-full bg-indigo-500 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-indigo-400 transition-colors"
+              className="inline-flex items-center gap-1.5 rounded-full bg-indigo-500 px-3 sm:px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-indigo-400 transition-colors"
             >
               <Download className="h-3.5 w-3.5" />
               <span>Download</span>
@@ -207,29 +207,29 @@ export default function HomePage() {
 
         <ContainerScroll
           titleComponent={
-            <div className="relative z-10 flex flex-col items-center">
-              <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-indigo-400/25 bg-indigo-500/10 px-3.5 py-1 text-xs font-medium text-indigo-200">
-                <Sparkles className="h-3.5 w-3.5" />
-                <span>AI-Directed Demo Studio · Open Source GPL-3.0</span>
+            <div className="relative z-10 flex flex-col items-center px-1 sm:px-2">
+              <div className="mb-4 sm:mb-5 inline-flex items-center gap-1.5 rounded-full border border-indigo-400/25 bg-indigo-500/10 px-3 py-1 text-[11px] sm:text-xs font-medium text-indigo-200">
+                <Sparkles className="h-3 w-3 sm:h-3.5 sm:w-3.5 shrink-0" />
+                <span>Voice-Directed Demo Studio · GPL-3.0</span>
               </div>
 
-              <h1 className="text-4xl sm:text-5xl md:text-6xl font-bold tracking-[-0.04em] leading-[1.06] bg-gradient-to-b from-white via-zinc-100 to-zinc-400 bg-clip-text text-transparent">
+              <h1 className="text-3xl sm:text-5xl md:text-6xl font-bold tracking-[-0.035em] leading-[1.08] bg-gradient-to-b from-white via-zinc-100 to-zinc-400 bg-clip-text text-transparent">
                 Record cinematic product demos
-                <br />
-                without touching the mouse.
+                <br className="hidden sm:inline" /> without touching the mouse.
               </h1>
 
-              <p className="mt-5 max-w-2xl text-sm sm:text-base md:text-lg text-zinc-400 leading-relaxed">
-                Write inline cues in your teleprompter. Gemini maps every selector offline, listens as you speak,
-                glides the cursor on Bezier curves, and exports 60fps zoom-synced MP4s.
+              <p className="mt-4 sm:mt-5 max-w-2xl text-sm sm:text-base md:text-lg text-zinc-400 leading-relaxed">
+                Generate a walkthrough script with AI or paste your own, edit inline action cues, and press Record.
+                CuePilot highlights every word you speak on the teleprompter, glides the cursor on cue, and exports
+                1080p 60fps MP4s.
               </p>
 
-              <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
+              <div className="mt-6 sm:mt-8 flex flex-col sm:flex-row w-full sm:w-auto items-center justify-center gap-2.5 sm:gap-3">
                 <a
                   href={RELEASES_URL}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex items-center gap-2 rounded-full bg-white px-6 py-3 text-sm font-semibold text-zinc-950 shadow-[0_0_32px_rgba(255,255,255,0.18)] hover:bg-zinc-200 transition-colors"
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-full bg-white px-6 py-3 text-sm font-semibold text-zinc-950 shadow-[0_0_32px_rgba(255,255,255,0.18)] hover:bg-zinc-200 transition-colors"
                 >
                   <ArrowDownToLine className="h-4 w-4" />
                   <span>Download for {osLabel}</span>
@@ -237,7 +237,7 @@ export default function HomePage() {
                 <button
                   type="button"
                   onClick={() => setShowPlatforms(true)}
-                  className="inline-flex items-center gap-2 rounded-full border border-white/[0.14] bg-white/[0.04] px-5 py-3 text-sm font-medium text-zinc-200 hover:bg-white/[0.09] transition-colors"
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-full border border-white/[0.14] bg-white/[0.04] px-5 py-3 text-sm font-medium text-zinc-200 hover:bg-white/[0.09] transition-colors"
                 >
                   <span>All Platforms</span>
                 </button>
@@ -250,16 +250,16 @@ export default function HomePage() {
       </section>
 
       {/* TracingBeam 3-Step Workflow */}
-      <section id="workflow" className="relative py-20 md:py-28 border-t border-white/[0.06]">
-        <div className="max-w-4xl mx-auto px-4 text-center mb-14">
+      <section id="workflow" className="relative py-16 sm:py-20 md:py-28 border-t border-white/[0.06]">
+        <div className="max-w-4xl mx-auto px-4 text-center mb-10 sm:mb-14">
           <p className="text-xs font-semibold uppercase tracking-[0.2em] text-indigo-300">How It Works</p>
-          <h2 className="mt-3 text-3xl md:text-5xl font-bold tracking-[-0.03em] text-white">
-            From script to 60fps demo in three beats.
+          <h2 className="mt-3 text-2xl sm:text-3xl md:text-5xl font-bold tracking-[-0.03em] text-white">
+            From live app to 60fps demo in three steps.
           </h2>
         </div>
 
         <TracingBeam>
-          <div className="space-y-8 md:space-y-12">
+          <div className="space-y-6 sm:space-y-8 md:space-y-12">
             {WORKFLOW_STEPS.map((item, idx) => (
               <motion.article
                 key={item.step}
@@ -267,7 +267,7 @@ export default function HomePage() {
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true, amount: 0.2 }}
                 transition={{ duration: 0.5, delay: idx * 0.05, ease: [0.22, 1, 0.36, 1] }}
-                className="group relative overflow-hidden rounded-3xl border border-white/[0.09] bg-[#101014] p-6 md:p-8"
+                className="group relative overflow-hidden rounded-2xl sm:rounded-3xl border border-white/[0.09] bg-[#101014] p-5 sm:p-6 md:p-8"
               >
                 <img
                   src={item.image}
@@ -277,20 +277,24 @@ export default function HomePage() {
                 />
                 <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#0c0c10] via-[#0c0c10]/88 to-[#0c0c10]/55" />
 
-                <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
+                <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-5 sm:gap-6">
                   <div className="max-w-xl">
-                    <div className="flex items-center gap-3 mb-3">
+                    <div className="flex items-center gap-3 mb-2.5 sm:mb-3">
                       <span className="font-mono text-xs font-semibold text-indigo-300">{item.step}</span>
                       <span className="rounded-full border border-indigo-400/25 bg-indigo-500/10 px-2.5 py-0.5 text-[11px] font-medium text-indigo-200">
                         {item.badge}
                       </span>
                     </div>
-                    <h3 className="text-2xl font-semibold tracking-[-0.02em] text-white">{item.title}</h3>
-                    <p className="mt-1 text-sm font-medium text-zinc-300">{item.subtitle}</p>
-                    <p className="mt-3 text-sm leading-relaxed text-zinc-400">{item.description}</p>
+                    <h3 className="text-xl sm:text-2xl font-semibold tracking-[-0.02em] text-white">
+                      {item.title}
+                    </h3>
+                    <p className="mt-1 text-xs sm:text-sm font-medium text-zinc-300">{item.subtitle}</p>
+                    <p className="mt-2.5 sm:mt-3 text-xs sm:text-sm leading-relaxed text-zinc-400">
+                      {item.description}
+                    </p>
                   </div>
 
-                  <ul className="space-y-2 shrink-0 md:min-w-[220px]">
+                  <ul className="space-y-2 shrink-0 md:min-w-[230px]">
                     {item.points.map((pt) => (
                       <li
                         key={pt}
@@ -309,55 +313,56 @@ export default function HomePage() {
       </section>
 
       {/* BentoGrid Features */}
-      <section id="features" className="relative py-20 md:py-28 px-4 border-t border-white/[0.06]">
-        <div className="max-w-4xl mx-auto text-center mb-14">
-          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-indigo-300">Architecture</p>
-          <h2 className="mt-3 text-3xl md:text-5xl font-bold tracking-[-0.03em] text-white">
-            Engineered to feel effortless on camera.
+      <section id="features" className="relative py-16 sm:py-20 md:py-28 px-4 border-t border-white/[0.06]">
+        <div className="max-w-4xl mx-auto text-center mb-10 sm:mb-14">
+          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-indigo-300">Features</p>
+          <h2 className="mt-3 text-2xl sm:text-3xl md:text-5xl font-bold tracking-[-0.03em] text-white">
+            Built for effortless one-take walkthroughs.
           </h2>
-          <p className="mt-4 text-sm md:text-base text-zinc-400 max-w-2xl mx-auto">
-            Deterministic Playwright control paired with low-latency Gemini audio decisions and local-first media export.
+          <p className="mt-3 sm:mt-4 text-sm md:text-base text-zinc-400 max-w-2xl mx-auto">
+            On-device speech tracking, deterministic viewport automation, and local 60fps MP4 rendering in one desktop
+            studio.
           </p>
         </div>
 
         <BentoGrid>
           <BentoGridItem
             className="md:col-span-2"
-            title="Gemini 4 Computer Use Prep Engine"
-            description="Compiles plain-English cues into stable Playwright selectors, fallback coordinates, and bounding boxes against your live app before you hit record."
+            title="AI Script Generator & Element Mapper"
+            description="Inspects your live embedded web app to draft a natural walkthrough script with inline [click], [hover], [type], and [zoom] cues — then maps every cue to verified DOM bounding boxes."
             icon={<Wand2 className="h-5 w-5" />}
-            badge="Offline Pass"
+            badge="AI + Offline Fallback"
             bgImage="/cuepilot/assets/layers/scene2-map.webp"
           />
           <BentoGridItem
-            title="Sub-200ms Decisions API"
-            description="Evaluates rolling 2.5s microphone audio + viewport frames with negation and visibility guardrails so accidental triggers stay near zero."
+            title="On-Device Speech Tracking"
+            description="Free, local macOS Speech Recognition highlights every word you speak in real time and triggers each mapped action right as you reach it — zero API credits needed."
             icon={<Mic className="h-5 w-5" />}
-            badge="Real-Time"
+            badge="100% Local"
             bgImage="/cuepilot/assets/layers/scene3-speak.webp"
           />
           <BentoGridItem
-            title="Floating Teleprompter"
-            description="Resizable docked bar or translucent detached overlay that highlights your active beat and remembers its screen position."
+            title="Docked & Floating Teleprompter"
+            description="Drag-resizable docked bar or translucent always-on-top Float Under Camera window that remembers its exact screen position and size."
             icon={<MessageSquareText className="h-5 w-5" />}
           />
           <BentoGridItem
             className="md:col-span-2"
-            title="Humanized Bezier Cursor & 60fps MP4 Export"
-            description="Replaces robotic teleports with smooth cubic Bezier cursor paths, click ripples, spring-eased camera zooms, and synced audio rendering right on your machine."
+            title="Bezier Cursor, Camera Timeline & 60fps MP4"
+            description="Glides the cursor along humanized cubic Bezier curves with click ripples, lets you add, drag, or delete zoom keyframes on the Camera Timeline, and exports 1080p 60fps H.264 MP4s locally via FFmpeg."
             icon={<Film className="h-5 w-5" />}
             badge="Export Studio"
             bgImage="/cuepilot/assets/layers/scene4-export.webp"
           />
           <BentoGridItem
             className="md:col-span-2"
-            title="Precision Clicks Without OS Permissions"
-            description="Playwright drives the embedded Chromium viewport over CDP—no macOS Accessibility dialogs or fragile screen-coordinate macros."
-            icon={<MousePointerClick className="h-5 w-5" />}
+            title="Pre-Record Mic Check & Input Picker"
+            description="Choose your exact microphone in Studio Settings, test live input levels from the toolbar before recording, and get guided macOS permission prompts automatically."
+            icon={<Sliders className="h-5 w-5" />}
           />
           <BentoGridItem
             title="Local-First & Open Source"
-            description="GPL-3.0 licensed. Your scripts, recordings, and Gemini API keys stay stored locally on disk."
+            description="GPL-3.0 licensed. Your scripts, recordings, and optional API keys stay stored locally on your machine."
             icon={<Lock className="h-5 w-5" />}
             badge="GPL-3.0"
             bgImage="/cuepilot/assets/layers/scene5-finale.webp"
@@ -366,7 +371,7 @@ export default function HomePage() {
       </section>
 
       {/* Finale CTA with BackgroundBeams */}
-      <section className="relative overflow-hidden py-24 md:py-32 px-4 border-t border-white/[0.06]">
+      <section className="relative overflow-hidden py-20 sm:py-24 md:py-32 px-4 border-t border-white/[0.06]">
         <BackgroundBeams />
         <img
           src="/cuepilot/assets/layers/scene5-finale.webp"
@@ -377,46 +382,48 @@ export default function HomePage() {
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#09090b] via-[#09090b]/70 to-[#09090b]" />
 
         <div className="relative z-10 max-w-3xl mx-auto text-center">
-          <h2 className="text-3xl md:text-5xl font-bold tracking-[-0.03em] text-white">
+          <h2 className="text-2xl sm:text-3xl md:text-5xl font-bold tracking-[-0.03em] text-white">
             Stop re-recording takes for a missed click.
           </h2>
           <p className="mt-4 text-sm md:text-base text-zinc-400">
             Download CuePilot for free and ship your next product walkthrough in one take.
           </p>
 
-          <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
+          <div className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-3">
             <a
               href={RELEASES_URL}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-2 rounded-full bg-indigo-500 px-7 py-3.5 text-sm font-semibold text-white shadow-[0_0_40px_rgba(99,102,241,0.4)] hover:bg-indigo-400 transition-colors"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-full bg-indigo-500 px-7 py-3.5 text-sm font-semibold text-white shadow-[0_0_40px_rgba(99,102,241,0.4)] hover:bg-indigo-400 transition-colors"
             >
               <ArrowDownToLine className="h-4 w-4" />
               <span>Download for {osLabel}</span>
             </a>
-            <button
-              type="button"
-              onClick={() => setShowPlatforms(true)}
-              className="inline-flex items-center gap-2 rounded-full border border-white/[0.14] bg-white/[0.05] px-5 py-3.5 text-sm font-medium text-zinc-200 hover:bg-white/[0.1] transition-colors"
-            >
-              <span>All Platforms</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowFaq(true)}
-              className="inline-flex items-center gap-2 rounded-full border border-white/[0.1] bg-transparent px-4 py-3.5 text-sm font-medium text-zinc-300 hover:text-white transition-colors"
-            >
-              <HelpCircle className="h-4 w-4" />
-              <span>FAQ</span>
-            </button>
+            <div className="flex items-center gap-2.5 w-full sm:w-auto justify-center">
+              <button
+                type="button"
+                onClick={() => setShowPlatforms(true)}
+                className="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 rounded-full border border-white/[0.14] bg-white/[0.05] px-5 py-3.5 text-sm font-medium text-zinc-200 hover:bg-white/[0.1] transition-colors"
+              >
+                <span>All Platforms</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowFaq(true)}
+                className="inline-flex items-center justify-center gap-2 rounded-full border border-white/[0.1] bg-transparent px-4 py-3.5 text-sm font-medium text-zinc-300 hover:text-white transition-colors"
+              >
+                <HelpCircle className="h-4 w-4" />
+                <span>FAQ</span>
+              </button>
+            </div>
           </div>
 
-          <div className="mt-10 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-xs text-zinc-500">
+          <div className="mt-10 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-xs text-zinc-500">
             <span>GPL-3.0 Open Source</span>
             <span>·</span>
             <span>macOS · Windows · Linux</span>
             <span>·</span>
-            <span>Local-First API Keys</span>
+            <span>On-Device Speech Tracking</span>
           </div>
         </div>
       </section>
@@ -460,7 +467,7 @@ export default function HomePage() {
               exit={{ opacity: 0, scale: 0.96, y: 12 }}
               transition={{ duration: 0.2 }}
               onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-lg rounded-2xl border border-white/[0.12] bg-[#111115] p-6 shadow-2xl"
+              className="w-full max-w-lg rounded-2xl border border-white/[0.12] bg-[#111115] p-5 sm:p-6 shadow-2xl max-h-[88vh] overflow-y-auto"
             >
               <div className="flex items-center justify-between mb-5">
                 <div>
@@ -486,13 +493,13 @@ export default function HomePage() {
                     href={p.url}
                     target="_blank"
                     rel="noreferrer"
-                    className="flex items-center justify-between rounded-xl border border-white/[0.08] bg-white/[0.03] px-4 py-3 hover:border-indigo-400/40 hover:bg-indigo-500/[0.06] transition-colors"
+                    className="flex items-center justify-between gap-3 rounded-xl border border-white/[0.08] bg-white/[0.03] px-4 py-3 hover:border-indigo-400/40 hover:bg-indigo-500/[0.06] transition-colors"
                   >
                     <div>
                       <div className="text-sm font-medium text-zinc-100">{p.name}</div>
                       <div className="text-xs text-zinc-400">{p.detail}</div>
                     </div>
-                    <span className="rounded-full border border-white/[0.12] bg-white/[0.05] px-2.5 py-0.5 text-[11px] font-medium text-zinc-300">
+                    <span className="shrink-0 rounded-full border border-white/[0.12] bg-white/[0.05] px-2.5 py-0.5 text-[11px] font-medium text-zinc-300">
                       {p.tag}
                     </span>
                   </a>
@@ -539,7 +546,7 @@ export default function HomePage() {
               exit={{ opacity: 0, scale: 0.96, y: 12 }}
               transition={{ duration: 0.2 }}
               onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-lg rounded-2xl border border-white/[0.12] bg-[#111115] p-6 shadow-2xl max-h-[85vh] overflow-y-auto"
+              className="w-full max-w-lg rounded-2xl border border-white/[0.12] bg-[#111115] p-5 sm:p-6 shadow-2xl max-h-[85vh] overflow-y-auto"
             >
               <div className="flex items-center justify-between mb-5">
                 <h3 id="faq-title" className="text-lg font-semibold text-white">

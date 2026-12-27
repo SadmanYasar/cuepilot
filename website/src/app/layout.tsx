@@ -2,9 +2,9 @@ import type { Metadata } from 'next';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'CuePilot — AI-Directed Demo Studio for macOS, Windows & Linux',
+  title: 'CuePilot — Voice-Directed Demo Studio for macOS, Windows & Linux',
   description:
-    'Record cinematic product walkthroughs and run live demos without touching the mouse. Voice-tracked teleprompter, Gemini 4 Computer Use, sub-200ms Decisions API, and 1080p 60fps MP4 export.',
+    'Generate or paste your walkthrough script, map inline actions onto your live web app, read from a word-highlighting teleprompter with free on-device speech tracking, and export 1080p 60fps MP4 demos.',
   icons: {
     icon: [
       { url: '/cuepilot/favicon.svg', type: 'image/svg+xml' },
@@ -15,8 +15,9 @@ export const metadata: Metadata = {
     apple: [{ url: '/cuepilot/apple-touch-icon.png', sizes: '180x180', type: 'image/png' }],
   },
   openGraph: {
-    title: 'CuePilot — AI-Directed Demo Studio',
-    description: 'Speak your demo. Your app moves on cue. Free and open source under GPL-3.0.',
+    title: 'CuePilot — Voice-Directed Demo Studio',
+    description:
+      'Generate or write your script, speak naturally, and let CuePilot highlight words, glide the cursor, zoom on cue, and export 60fps MP4s. Free & open source under GPL-3.0.',
     type: 'website',
     images: [{ url: '/cuepilot/icon.png', width: 512, height: 512, alt: 'CuePilot app icon' }],
   },
