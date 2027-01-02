@@ -27,6 +27,8 @@ asarUnpack:
   - "**/node_modules/playwright-core/**/*"
 
 extraResources:
+  - from: build/CuePilotSpeech.app
+    to: CuePilotSpeech.app
   - from: build/cuepilot-speech-helper
     to: cuepilot-speech-helper
   - from: scripts/macos-speech-helper.swift

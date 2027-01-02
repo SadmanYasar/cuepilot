@@ -94,11 +94,14 @@ jobs:
 
       - name: Compile macOS on-device speech helper
         run: |
-          mkdir -p build
+          mkdir -p build/CuePilotSpeech.app/Contents/MacOS
           swiftc -O scripts/macos-speech-helper.swift -o build/cuepilot-speech-helper \
             -framework Foundation -framework AVFoundation -framework Speech \
             -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __info_plist -Xlinker scripts/speech-helper-Info.plist
           codesign -f -s - build/cuepilot-speech-helper
+          cp build/cuepilot-speech-helper build/CuePilotSpeech.app/Contents/MacOS/cuepilot-speech-helper
+          cp scripts/speech-helper-Info.plist build/CuePilotSpeech.app/Contents/Info.plist
+          codesign --force --deep --sign - build/CuePilotSpeech.app
 
       - name: Package desktop installers
         shell: bash

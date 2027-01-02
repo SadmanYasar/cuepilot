@@ -220,6 +220,8 @@ async function resolveLocalSpeechBinary(): Promise<string | null> {
   if (process.platform !== 'darwin') return null;
 
   const prebuiltCandidates = [
+    path.join(process.cwd(), 'build', 'CuePilotSpeech.app', 'Contents', 'MacOS', 'cuepilot-speech-helper'),
+    path.join(process.resourcesPath || '', 'CuePilotSpeech.app', 'Contents', 'MacOS', 'cuepilot-speech-helper'),
     path.join(process.cwd(), 'build', 'cuepilot-speech-helper'),
     path.join(process.resourcesPath || '', 'cuepilot-speech-helper'),
     path.join(app.getPath('userData'), 'cuepilot-speech-helper'),
@@ -1004,6 +1006,25 @@ function registerIpcHandlers(): void {
       return { granted: false, status: 'unavailable' };
     }
     try {
+      // If wrapped in a .app bundle, launch via `open -W -n` so macOS TCC treats it as its own
+      // responsible app (otherwise macOS silently denies unbundled child processes in dev mode).
+      const appBundleIdx = speechBin.indexOf('.app/Contents/MacOS/');
+      if (appBundleIdx !== -1) {
+        const appBundlePath = speechBin.slice(0, appBundleIdx + 4);
+        await execFileAsync('open', ['-W', '-n', appBundlePath, '--args', '--request-auth'], {
+          timeout: 35000,
+        });
+        const { stdout } = await execFileAsync(speechBin, ['--check-auth'], { timeout: 3000 });
+        const parsed = JSON.parse(stdout.trim());
+        const status = String(parsed?.status || 'denied');
+        if (status === 'denied' || status === 'restricted') {
+          await shell.openExternal(
+            'x-apple.systempreferences:com.apple.preference.security?Privacy_SpeechRecognition',
+          );
+        }
+        return { granted: status === 'authorized', status };
+      }
+
       const { stdout } = await execFileAsync(speechBin, ['--request-auth'], { timeout: 35000 });
       const parsed = JSON.parse(stdout.trim());
       const status = String(parsed?.status || 'denied');
