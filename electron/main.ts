@@ -209,11 +209,19 @@ function getSpeechAppBundlePath(speechBin: string): string | null {
   return idx !== -1 ? speechBin.slice(0, idx + 4) : null;
 }
 
-async function runSpeechHelperAuth(
+async function runSpeechHelperAuthDetailed(
   speechBin: string,
   flag: '--check-auth' | '--request-auth',
   timeoutMs: number
-): Promise<string> {
+): Promise<{ status: string; speech: string; mic: string }> {
+  const parsePayload = (raw: string) => {
+    const parsed = JSON.parse(raw.trim());
+    const status = String(parsed?.status || 'denied');
+    const speech = String(parsed?.speech || (status === 'authorized' ? 'authorized' : status));
+    const mic = String(parsed?.mic || (status === 'authorized' ? 'granted' : 'unknown'));
+    return { status, speech, mic };
+  };
+
   const bundlePath = getSpeechAppBundlePath(speechBin);
   if (bundlePath) {
     const tmpOut = path.join(
@@ -224,12 +232,19 @@ async function runSpeechHelperAuth(
       await execFileAsync('open', ['-W', '-n', bundlePath, '--args', flag, '--out', tmpOut], {
         timeout: timeoutMs,
       });
-      if (fs.existsSync(tmpOut)) {
-        const raw = fs.readFileSync(tmpOut, 'utf8').trim();
-        const parsed = JSON.parse(raw);
-        return String(parsed?.status || 'denied');
+      // `open -W` may return early for short-lived Swift apps; poll briefly for the JSON output.
+      const waitLimitMs = flag === '--request-auth' ? Math.min(timeoutMs, 35000) : 2500;
+      const deadline = Date.now() + waitLimitMs;
+      while (Date.now() < deadline) {
+        if (fs.existsSync(tmpOut)) {
+          const raw = fs.readFileSync(tmpOut, 'utf8').trim();
+          if (raw.startsWith('{') && raw.endsWith('}')) {
+            return parsePayload(raw);
+          }
+        }
+        await new Promise((r) => setTimeout(r, 80));
       }
-      return 'denied';
+      return { status: 'denied', speech: 'denied', mic: 'unknown' };
     } finally {
       try {
         if (fs.existsSync(tmpOut)) fs.unlinkSync(tmpOut);
@@ -239,8 +254,7 @@ async function runSpeechHelperAuth(
     }
   }
   const { stdout } = await execFileAsync(speechBin, [flag], { timeout: timeoutMs });
-  const parsed = JSON.parse(stdout.trim());
-  return String(parsed?.status || 'denied');
+  return parsePayload(stdout);
 }
 
 function stopLocalSpeechProcess(): void {
@@ -1105,7 +1119,7 @@ function registerIpcHandlers(): void {
       s === 'granted' || s === 'denied' || s === 'not-determined' || s === 'restricted'
         ? s
         : 'unknown';
-    const micStatus =
+    const micStatusRaw =
       process.platform === 'darwin'
         ? normalizeStatus(systemPreferences.getMediaAccessStatus('microphone'))
         : 'granted';
@@ -1113,20 +1127,40 @@ function registerIpcHandlers(): void {
       process.platform === 'darwin'
         ? normalizeStatus(systemPreferences.getMediaAccessStatus('camera'))
         : 'granted';
+    const screenStatus =
+      process.platform === 'darwin'
+        ? normalizeStatus(systemPreferences.getMediaAccessStatus('screen'))
+        : 'granted';
     const speechBin = process.platform === 'darwin' ? await resolveLocalSpeechBinary() : null;
     let nativeSpeechAvailable = false;
+    let helperMicStatus: ReturnType<typeof normalizeStatus> = micStatusRaw;
     if (speechBin) {
       try {
-        const status = await runSpeechHelperAuth(speechBin, '--check-auth', 5000);
-        nativeSpeechAvailable = status === 'authorized';
+        const auth = await runSpeechHelperAuthDetailed(speechBin, '--check-auth', 5000);
+        nativeSpeechAvailable = auth.speech === 'authorized';
+        if (auth.mic !== 'unknown') {
+          helperMicStatus = normalizeStatus(auth.mic);
+        }
       } catch {
         nativeSpeechAvailable = false;
       }
     }
+    // Report mic as granted ONLY when BOTH the Studio app AND CuePilotSpeech.app are authorized
+    // so macOS NEVER pops up a microphone dialog mid-recording!
+    const micStatus =
+      process.platform === 'darwin' && micStatusRaw === 'granted' && helperMicStatus === 'granted'
+        ? 'granted'
+        : process.platform === 'darwin'
+          ? helperMicStatus !== 'granted'
+            ? helperMicStatus
+            : micStatusRaw
+          : micStatusRaw;
     return {
       platform: process.platform,
       micStatus,
+      helperMicStatus,
       cameraStatus,
+      screenStatus,
       nativeSpeechAvailable,
     };
   });
@@ -1140,13 +1174,20 @@ function registerIpcHandlers(): void {
       return { granted: false, status: 'unavailable' };
     }
     try {
-      const status = await runSpeechHelperAuth(speechBin, '--request-auth', 35000);
-      if (status === 'denied' || status === 'restricted') {
+      const auth = await runSpeechHelperAuthDetailed(speechBin, '--request-auth', 45000);
+      if (auth.speech === 'denied' || auth.speech === 'restricted') {
         await shell.openExternal(
           'x-apple.systempreferences:com.apple.preference.security?Privacy_SpeechRecognition',
         );
+      } else if (auth.mic === 'denied' || auth.mic === 'restricted') {
+        await shell.openExternal(
+          'x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone',
+        );
       }
-      return { granted: status === 'authorized', status };
+      return {
+        granted: auth.speech === 'authorized' && auth.mic === 'granted',
+        status: auth.status,
+      };
     } catch {
       await shell.openExternal(
         'x-apple.systempreferences:com.apple.preference.security?Privacy_SpeechRecognition',

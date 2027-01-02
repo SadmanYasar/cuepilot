@@ -415,10 +415,14 @@ export function StudioLayout() {
   const handleRequestMicFromReadiness = useCallback(async () => {
     try {
       await window.cuepilot?.ensureMicrophonePermission?.();
+      // Also pre-authorize Microphone inside CuePilotSpeech.app so macOS never prompts mid-recording
+      if (readinessStatus?.platform === 'darwin') {
+        await window.cuepilot?.requestNativeSpeechPermission?.();
+      }
     } finally {
       await refreshReadiness();
     }
-  }, [refreshReadiness]);
+  }, [readinessStatus?.platform, refreshReadiness]);
 
   const handleRequestNativeSpeechFromReadiness = useCallback(async () => {
     try {
@@ -1086,8 +1090,21 @@ export function StudioLayout() {
       setWorkspaceView('record');
     }
 
-    // Check microphone permission BEFORE starting recording so the recorder never sits running while the user toggles OS settings.
-    if (window.cuepilot?.ensureMicrophonePermission) {
+    // Check BOTH Electron Mic AND CuePilotSpeech.app Mic + Speech BEFORE starting countdown/recording,
+    // so macOS NEVER pops up a permission prompt mid-recording!
+    if (window.cuepilot?.getReadinessStatus) {
+      try {
+        const ready = await window.cuepilot.getReadinessStatus();
+        setReadinessStatus(ready);
+        if (ready.micStatus !== 'granted') {
+          setReadinessOpen(true);
+          showToast('Grant Microphone access in Pre-Flight Readiness before recording.', 'warning');
+          return;
+        }
+      } catch {
+        // Fall through if IPC unavailable
+      }
+    } else if (window.cuepilot?.ensureMicrophonePermission) {
       try {
         const perm = await window.cuepilot.ensureMicrophonePermission();
         if (!perm.granted) {

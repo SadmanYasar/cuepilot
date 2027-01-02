@@ -88,30 +88,130 @@ export function EditExportView({ onBackToRecord }: EditExportViewProps) {
   const [fps, setFps] = useState<60 | 30>(60);
 
   const [playing, setPlaying] = useState(false);
+  const [videoError, setVideoError] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [progress, setProgress] = useState<ExportProgress | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const frameCacheRef = useRef<Map<number, HTMLImageElement>>(new Map());
+  const rafRef = useRef<number | null>(null);
+  const playStartWallRef = useRef<number>(0);
+  const playStartMediaRef = useRef<number>(0);
+
+  const capturedFrames = lastRecording?.capturedFrames ?? [];
 
   useEffect(() => {
     setTrimStartMs(0);
     setTrimEndMs(totalDurationMs);
+    setPlaying(false);
+    setVideoError(false);
+    frameCacheRef.current.clear();
   }, [totalDurationMs, lastRecording]);
 
   const videoUrl = useMemo(() => {
-    if (!lastRecording?.videoBlob) return null;
+    if (!lastRecording?.videoBlob || lastRecording.videoBlob.size === 0) return null;
+    if (typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') return null;
     return URL.createObjectURL(lastRecording.videoBlob);
   }, [lastRecording?.videoBlob]);
 
   useEffect(() => {
+    setVideoError(false);
     return () => {
       if (videoUrl) URL.revokeObjectURL(videoUrl);
     };
   }, [videoUrl]);
 
-  // Sync video playback with playhead
+  const useVideoElement = Boolean(videoUrl && !videoError);
+  const useFrameCanvas = !useVideoElement && capturedFrames.length > 0;
+  const canPlay = useVideoElement || useFrameCanvas;
+
+  // Draw nearest captured snapshot frame onto preview canvas when using fallback frame playback
+  useEffect(() => {
+    if (!useFrameCanvas) return;
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    // Binary search nearest frame <= playheadMs
+    let lo = 0;
+    let hi = capturedFrames.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if (capturedFrames[mid].tMs <= playheadMs) lo = mid;
+      else hi = mid - 1;
+    }
+    const frame = capturedFrames[lo];
+    if (!frame) return;
+
+    const draw = (img: HTMLImageElement) => {
+      const w = img.naturalWidth || 1920;
+      const h = img.naturalHeight || 1080;
+      if (canvas.width !== w || canvas.height !== h) {
+        canvas.width = w;
+        canvas.height = h;
+      }
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    };
+
+    const cached = frameCacheRef.current.get(lo);
+    if (cached && cached.complete) {
+      draw(cached);
+      return;
+    }
+
+    const img = new Image();
+    img.onload = () => {
+      frameCacheRef.current.set(lo, img);
+      if (frameCacheRef.current.size > 48) {
+        const firstKey = frameCacheRef.current.keys().next().value;
+        if (firstKey !== undefined) frameCacheRef.current.delete(firstKey);
+      }
+      draw(img);
+    };
+    img.src = frame.jpegBase64.startsWith('data:')
+      ? frame.jpegBase64
+      : `data:image/jpeg;base64,${frame.jpegBase64}`;
+  }, [useFrameCanvas, capturedFrames, playheadMs]);
+
+  // Smooth requestAnimationFrame playback loop for snapshot-frame fallback mode
+  useEffect(() => {
+    if (!playing || !useFrameCanvas) {
+      if (rafRef.current !== null) {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+      return;
+    }
+
+    playStartWallRef.current = performance.now();
+    playStartMediaRef.current =
+      playheadMs < trimStartMs || playheadMs >= trimEndMs - 50 ? trimStartMs : playheadMs;
+
+    const tick = (now: number) => {
+      const nextMs = Math.round(playStartMediaRef.current + (now - playStartWallRef.current));
+      if (nextMs >= trimEndMs) {
+        setPlayheadMs(trimEndMs, false);
+        setPlaying(false);
+        return;
+      }
+      setPlayheadMs(nextMs, false);
+      rafRef.current = requestAnimationFrame(tick);
+    };
+    rafRef.current = requestAnimationFrame(tick);
+    return () => {
+      if (rafRef.current !== null) {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [playing, useFrameCanvas, trimStartMs, trimEndMs]);
+
+  // Sync video element when user scrubs playhead
   useEffect(() => {
     const vid = videoRef.current;
-    if (!vid || playing) return;
+    if (!vid || !useVideoElement || playing) return;
     const targetSec = playheadMs / 1000;
     if (Math.abs((vid.currentTime || 0) - targetSec) > 0.08) {
       try {
@@ -120,9 +220,21 @@ export function EditExportView({ onBackToRecord }: EditExportViewProps) {
         // ignore seek errors before metadata loads
       }
     }
-  }, [playheadMs, playing]);
+  }, [playheadMs, playing, useVideoElement]);
 
   const togglePlay = () => {
+    if (!canPlay) return;
+    if (useFrameCanvas) {
+      if (playing) {
+        setPlaying(false);
+      } else {
+        if (playheadMs < trimStartMs || playheadMs >= trimEndMs - 50) {
+          setPlayheadMs(trimStartMs, false);
+        }
+        setPlaying(true);
+      }
+      return;
+    }
     const vid = videoRef.current;
     if (!vid) return;
     if (playing) {
@@ -132,8 +244,15 @@ export function EditExportView({ onBackToRecord }: EditExportViewProps) {
       if (vid.currentTime * 1000 < trimStartMs || vid.currentTime * 1000 >= trimEndMs - 80) {
         vid.currentTime = trimStartMs / 1000;
       }
-      void vid.play().catch(() => {});
-      setPlaying(true);
+      void vid
+        .play()
+        .then(() => setPlaying(true))
+        .catch(() => {
+          setPlaying(false);
+          if (capturedFrames.length > 0) {
+            setVideoError(true);
+          }
+        });
     }
   };
 
@@ -223,11 +342,21 @@ export function EditExportView({ onBackToRecord }: EditExportViewProps) {
                   className="w-full h-full overflow-hidden bg-black shadow-[0_24px_60px_rgba(0,0,0,0.65)] ring-1 ring-white/15"
                   style={{ borderRadius: `${borderRadiusPx}px` }}
                 >
-                  {videoUrl ? (
+                  {useVideoElement ? (
                     <video
                       ref={videoRef}
-                      src={videoUrl}
+                      src={videoUrl!}
+                      playsInline
+                      preload="auto"
                       className="w-full h-full object-contain bg-black"
+                      onLoadedMetadata={(e) => {
+                        try {
+                          e.currentTarget.currentTime = playheadMs / 1000;
+                        } catch {
+                          // ignore
+                        }
+                      }}
+                      onError={() => setVideoError(true)}
                       onTimeUpdate={(e) => {
                         const ms = Math.round(e.currentTarget.currentTime * 1000);
                         setPlayheadMs(ms, false);
@@ -238,10 +367,16 @@ export function EditExportView({ onBackToRecord }: EditExportViewProps) {
                       }}
                       onEnded={() => setPlaying(false)}
                     />
+                  ) : useFrameCanvas ? (
+                    <canvas
+                      ref={canvasRef}
+                      data-testid="edit-preview-canvas"
+                      className="w-full h-full object-contain bg-black"
+                    />
                   ) : (
                     <div className="w-full h-full flex flex-col items-center justify-center text-zinc-400 text-xs gap-1.5">
                       <Film className="w-6 h-6 text-indigo-400" />
-                      <span>Snapshot take ready ({zoomKeyframes.length} zoom keyframes)</span>
+                      <span>Timeline take ready ({zoomKeyframes.length} zoom keyframes)</span>
                     </div>
                   )}
                 </div>
@@ -251,8 +386,9 @@ export function EditExportView({ onBackToRecord }: EditExportViewProps) {
               <div className="flex items-center gap-3 px-4 py-1.5 rounded-full bg-[#141418] border border-white/[0.08] text-xs">
                 <button
                   type="button"
+                  data-testid="btn-edit-play"
                   onClick={togglePlay}
-                  disabled={!videoUrl}
+                  disabled={!canPlay}
                   className="inline-flex items-center gap-1.5 text-zinc-100 hover:text-indigo-300 disabled:opacity-40 font-medium"
                 >
                   {playing ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
@@ -264,6 +400,10 @@ export function EditExportView({ onBackToRecord }: EditExportViewProps) {
                 <span className="h-3 w-px bg-white/10" />
                 <span className="text-[11px] text-zinc-400">
                   Trim: {(trimStartMs / 1000).toFixed(1)}s – {(trimEndMs / 1000).toFixed(1)}s
+                </span>
+                <span className="h-3 w-px bg-white/10" />
+                <span className="text-[10.5px] text-zinc-500">
+                  {useVideoElement ? '60fps Video' : useFrameCanvas ? `Frames (${capturedFrames.length})` : 'Timeline'}
                 </span>
               </div>
             </div>

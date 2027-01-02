@@ -37,7 +37,7 @@ func emit(_ dict: [String: Any]) {
 }
 
 // Parse optional --check-auth or --request-auth flag
-func statusString(_ s: SFSpeechRecognizerAuthorizationStatus) -> String {
+func speechStatusString(_ s: SFSpeechRecognizerAuthorizationStatus) -> String {
     switch s {
     case .authorized: return "authorized"
     case .denied: return "denied"
@@ -47,20 +47,49 @@ func statusString(_ s: SFSpeechRecognizerAuthorizationStatus) -> String {
     }
 }
 
+func micStatusString(_ s: AVAuthorizationStatus) -> String {
+    switch s {
+    case .authorized: return "granted"
+    case .denied: return "denied"
+    case .restricted: return "restricted"
+    case .notDetermined: return "not-determined"
+    @unknown default: return "unknown"
+    }
+}
+
+func emitAuthPayload() {
+    let speech = speechStatusString(SFSpeechRecognizer.authorizationStatus())
+    let mic = micStatusString(AVCaptureDevice.authorizationStatus(for: .audio))
+    let combined = (speech == "authorized" && mic == "granted") ? "authorized" : (speech != "authorized" ? speech : "mic_\(mic)")
+    emit(["status": combined, "speech": speech, "mic": mic])
+}
+
 if args.contains("--check-auth") {
-    emit(["status": statusString(SFSpeechRecognizer.authorizationStatus())])
+    emitAuthPayload()
     try? outHandle?.close()
     exit(0)
 }
 
 if args.contains("--request-auth") {
-    SFSpeechRecognizer.requestAuthorization { authStatus in
-        emit(["status": statusString(authStatus)])
+    let group = DispatchGroup()
+    // Request Microphone FIRST so it is always granted BEFORE recording starts
+    if AVCaptureDevice.authorizationStatus(for: .audio) == .notDetermined {
+        group.enter()
+        AVCaptureDevice.requestAccess(for: .audio) { _ in
+            group.leave()
+        }
+    }
+    group.enter()
+    SFSpeechRecognizer.requestAuthorization { _ in
+        group.leave()
+    }
+    group.notify(queue: .main) {
+        emitAuthPayload()
         try? outHandle?.close()
         exit(0)
     }
-    RunLoop.main.run(until: Date(timeIntervalSinceNow: 30))
-    emit(["status": statusString(SFSpeechRecognizer.authorizationStatus())])
+    RunLoop.main.run(until: Date(timeIntervalSinceNow: 45))
+    emitAuthPayload()
     try? outHandle?.close()
     exit(0)
 }
@@ -90,37 +119,46 @@ final class LocalSpeechStreamer {
     }
 
     func start() {
-        SFSpeechRecognizer.requestAuthorization { [weak self] authStatus in
-            guard let self = self else { return }
-            switch authStatus {
-            case .authorized:
-                DispatchQueue.main.async {
-                    self.startAudioAndRecognition()
-                }
-            case .denied:
-                emit([
-                    "event": "error",
-                    "code": "denied",
-                    "message": "macOS Speech Recognition permission denied. Enable it in System Settings → Privacy & Security → Speech Recognition."
-                ])
-                exit(2)
-            case .restricted:
-                emit([
-                    "event": "error",
-                    "code": "restricted",
-                    "message": "Speech Recognition is restricted on this Mac."
-                ])
-                exit(2)
-            case .notDetermined:
-                emit([
-                    "event": "error",
-                    "code": "not_determined",
-                    "message": "Speech Recognition authorization was not granted."
-                ])
-                exit(2)
-            @unknown default:
-                exit(2)
+        // NEVER trigger an OS permission prompt mid-recording — fail fast if mic or speech isn't pre-authorized.
+        let micAuth = AVCaptureDevice.authorizationStatus(for: .audio)
+        if micAuth != .authorized {
+            emit([
+                "event": "error",
+                "code": "mic_denied",
+                "message": "Microphone permission is not granted for CuePilot Speech Helper. Enable it in Pre-Flight Readiness before recording."
+            ])
+            exit(2)
+        }
+
+        let speechAuth = SFSpeechRecognizer.authorizationStatus()
+        switch speechAuth {
+        case .authorized:
+            DispatchQueue.main.async {
+                self.startAudioAndRecognition()
             }
+        case .denied:
+            emit([
+                "event": "error",
+                "code": "denied",
+                "message": "macOS Speech Recognition permission denied. Enable it in System Settings → Privacy & Security → Speech Recognition."
+            ])
+            exit(2)
+        case .restricted:
+            emit([
+                "event": "error",
+                "code": "restricted",
+                "message": "Speech Recognition is restricted on this Mac."
+            ])
+            exit(2)
+        case .notDetermined:
+            emit([
+                "event": "error",
+                "code": "not_determined",
+                "message": "Speech Recognition has not been enabled yet. Click Enable Instant in Pre-Flight Readiness before recording."
+            ])
+            exit(2)
+        @unknown default:
+            exit(2)
         }
     }
 

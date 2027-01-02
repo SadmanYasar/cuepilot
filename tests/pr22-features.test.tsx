@@ -285,4 +285,47 @@ describe('PR #22 runtime features & UI regressions', () => {
     const nextIdx = advanceSpokenWordIndex(tokens, -1, 'Welcome to Pulse Metrics');
     expect(tokens[nextIdx]?.normalized).toBe('pulsemetrics');
   });
+
+  it('advanceSpokenWordIndex scans forward and never overshoots on repeated stop words', () => {
+    const parsed = parseScript(
+      'Welcome to our app so you can see the numbers. Now go to the billing page and click upgrade.',
+    );
+    const tokens = tokenizeScriptSegments(parsed.segments);
+    // Say just the start of line 1: "Welcome to" -> must stay on word index 1 ("to"), NOT jump to "to" in line 2!
+    const idx1 = advanceSpokenWordIndex(tokens, -1, 'Welcome to');
+    expect(idx1).toBe(1);
+    expect(tokens[idx1]?.normalized).toBe('to');
+
+    // Cumulative transcript ending in stop word "the" must NOT jump forward across the line
+    const idx2 = advanceSpokenWordIndex(tokens, 1, 'Welcome to our');
+    expect(idx2).toBe(2);
+    expect(tokens[idx2]?.normalized).toBe('our');
+  });
+
+  it('EditExportView enables Play and renders canvas preview when recording uses snapshot frames', () => {
+    act(() => {
+      useStudioStore.setState({
+        recordingDurationMs: 4000,
+        lastRecording: {
+          videoBlob: null,
+          audioBlob: null,
+          capturedFrames: [
+            { tMs: 0, jpegBase64: 'aGVsbG8=' },
+            { tMs: 2000, jpegBase64: 'd29ybGQ=' },
+          ],
+          durationMs: 4000,
+          events: [],
+          width: 1920,
+          height: 1080,
+          startedAtMs: 0,
+        },
+      });
+    });
+
+    const { getByTestId, getByText } = render(<EditExportView onBackToRecord={vi.fn()} />);
+    expect(getByTestId('edit-preview-canvas')).toBeTruthy();
+    const playBtn = getByTestId('btn-edit-play') as HTMLButtonElement;
+    expect(playBtn.disabled).toBe(false);
+    expect(getByText('Frames (2)')).toBeTruthy();
+  });
 });

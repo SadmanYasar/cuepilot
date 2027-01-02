@@ -206,7 +206,9 @@ export interface ExportOptions {
 export interface ReadinessStatus {
   platform: string;
   micStatus: 'granted' | 'denied' | 'not-determined' | 'restricted' | 'unknown';
+  helperMicStatus?: 'granted' | 'denied' | 'not-determined' | 'restricted' | 'unknown';
   cameraStatus: 'granted' | 'denied' | 'not-determined' | 'restricted' | 'unknown';
+  screenStatus?: 'granted' | 'denied' | 'not-determined' | 'restricted' | 'unknown';
   nativeSpeechAvailable: boolean;
 }
 

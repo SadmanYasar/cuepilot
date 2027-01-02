@@ -121,12 +121,12 @@ export function Teleprompter({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [onFireNext, onSkip, onTogglePause]);
 
-  // Keep active beat comfortably framed inside the prompter bar
+  // Keep active beat comfortably framed inside the prompter bar without overshooting
   useEffect(() => {
     if (spokenWordIndex >= 0 && activeWordRef.current && scrollRef.current) {
-      activeWordRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      activeWordRef.current.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     } else if (activeRef.current && scrollRef.current) {
-      activeRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      activeRef.current.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }
   }, [activeCueId, spokenWordIndex]);
 

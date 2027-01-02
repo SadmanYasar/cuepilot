@@ -58,15 +58,22 @@ function wordsMatch(spoken: string, target: string): boolean {
   return false;
 }
 
+const STOP_WORDS = new Set([
+  'a', 'an', 'the', 'to', 'of', 'in', 'on', 'at', 'by', 'for', 'with',
+  'and', 'or', 'but', 'is', 'are', 'be', 'it', 'its', 'as', 'so', 'we',
+  'our', 'your', 'my', 'you', 'i', 'this', 'that', 'from', 'into', 'let',
+]);
+
 /**
  * Advances a monotonic teleprompter word cursor based on a live interim/final transcript.
- * Returns the new highest matched word index (or currentCursor if no confident forward match).
+ * Uses Textream-style FORWARD matching (never backwards!) and caps jump distance so
+ * repeated words or cumulative streaming transcripts can never overshoot to the next line.
  */
 export function advanceSpokenWordIndex(
   tokens: ScriptWordToken[],
   currentCursor: number,
   transcript: string,
-  lookahead = 14,
+  lookahead = 8,
 ): number {
   if (tokens.length === 0 || !transcript.trim()) return currentCursor;
 
@@ -78,42 +85,52 @@ export function advanceSpokenWordIndex(
 
   const searchStart = Math.max(0, currentCursor + 1);
   if (searchStart >= tokens.length) return currentCursor;
-  const searchEnd = Math.min(tokens.length - 1, searchStart + lookahead);
 
-  // Inspect the tail of the spoken transcript (most recent 12 words)
-  const tail = spokenWords.slice(-12);
+  // Tight forward cap: at most `lookahead` words ahead (default 8).
+  const searchEnd = Math.min(tokens.length - 1, searchStart + Math.min(lookahead, 8));
+  const tail = spokenWords.slice(-8);
+  const lastWord = tail[tail.length - 1];
 
-  // 1. Prefer a 2-word phrase match in the lookahead window (very high precision)
+  // 1. Forward 2-word phrase match using the latest 2 spoken words (highest precision!).
+  // Always scans FORWARD so we pick the EARLIEST (closest) match — NEVER the farthest!
+  // Handles multi-word phrases cleanly across cue brackets without ever overshooting.
   if (tail.length >= 2) {
-    for (let t = tail.length - 1; t >= 1; t--) {
-      const wPrev = tail[t - 1];
-      const wCurr = tail[t];
-      const joined = `${wPrev}${wCurr}`;
-      for (let i = searchEnd; i >= searchStart; i--) {
-        // Compound word match (e.g. spoken "pulse metrics" -> script "PulseMetrics")
-        if (joined.length >= 6 && wordsMatch(joined, tokens[i].normalized)) {
-          return i;
-        }
-        if (
-          i >= searchStart + 1 &&
-          wordsMatch(wPrev, tokens[i - 1].normalized) &&
-          wordsMatch(wCurr, tokens[i].normalized)
-        ) {
+    const wPrev = tail[tail.length - 2];
+    const wCurr = tail[tail.length - 1];
+    for (let i = searchStart + 1; i <= searchEnd; i++) {
+      if (
+        wordsMatch(wPrev, tokens[i - 1].normalized) &&
+        wordsMatch(wCurr, tokens[i].normalized)
+      ) {
+        return i;
+      }
+    }
+    // 2. Compound word match on the immediate 4 words (e.g. "pulse metrics" -> "PulseMetrics").
+    const joined = `${wPrev}${wCurr}`;
+    if (joined.length >= 6) {
+      const compEnd = Math.min(searchEnd, searchStart + 3);
+      for (let i = searchStart; i <= compEnd; i++) {
+        if (wordsMatch(joined, tokens[i].normalized)) {
           return i;
         }
       }
     }
   }
 
-  // 2. Fallback: single-word match on the very next 1–4 words (check last 3 spoken words so
-  // a trailing filler word or punctuation artifact doesn't mask a freshly spoken script word)
-  const nearEnd = Math.min(searchEnd, searchStart + 3);
-  const recentTail = tail.slice(-3);
-  for (let t = recentTail.length - 1; t >= 0; t--) {
-    const word = recentTail[t];
-    if (word.length < 3 && t < recentTail.length - 1) continue;
-    for (let i = nearEnd; i >= searchStart; i--) {
-      if (wordsMatch(word, tokens[i].normalized)) {
+  // 3. Immediate next-word progression (for crisp ~80ms single-word streaming partials).
+  const immediateEnd = Math.min(tokens.length - 1, searchStart + 1);
+  for (let i = searchStart; i <= immediateEnd; i++) {
+    if (wordsMatch(lastWord, tokens[i].normalized)) {
+      return i;
+    }
+  }
+
+  // 4. Non-stop-word single-word recovery within the next 3 words (handles one skipped/misheard word).
+  // Stop words ("to", "the", "and", "our", ...) are strictly forbidden from jumping ahead!
+  const recoveryEnd = Math.min(searchEnd, searchStart + 2);
+  if (lastWord.length >= 3 && !STOP_WORDS.has(lastWord)) {
+    for (let i = searchStart; i <= recoveryEnd; i++) {
+      if (wordsMatch(lastWord, tokens[i].normalized)) {
         return i;
       }
     }
