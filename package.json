@@ -2,7 +2,7 @@
   "name": "cuepilot",
   "version": "0.1.2",
   "private": true,
-  "description": "CuePilot — Voice-and-Gaze-Guided Autonomous Demo Studio",
+  "description": "CuePilot — Voice-Directed Demo Studio for macOS",
   "author": "Sadman Yasar",
   "license": "GPL-3.0-only",
   "main": "dist-electron/main.js",
@@ -15,7 +15,7 @@
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.node.json",
     "test": "vitest run",
     "e2e": "node tests/e2e/verify-milestones.mjs",
-    "release:package": "npm run build && npx --yes electron-builder@25.1.8 --publish never",
+    "release:package": "npm run build && npx --yes electron-builder@25.1.8 --mac dmg zip --publish never",
     "fetch-mediapipe": "node scripts/fetch-mediapipe.mjs"
   },
   "dependencies": {

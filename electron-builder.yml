@@ -27,6 +27,8 @@ asarUnpack:
   - "**/node_modules/playwright-core/**/*"
 
 extraResources:
+  - from: build/cuepilot-speech-helper
+    to: cuepilot-speech-helper
   - from: scripts/macos-speech-helper.swift
     to: scripts/macos-speech-helper.swift
   - from: scripts/speech-helper-Info.plist
@@ -51,23 +53,4 @@ mac:
         - x64
 
 dmg:
-  artifactName: "${productName}-${version}-${arch}.${ext}"
-
-win:
-  target:
-    - target: nsis
-      arch:
-        - x64
-
-nsis:
-  oneClick: false
-  allowToChangeInstallationDirectory: true
-  artifactName: "${productName}-Setup-${version}-${arch}.${ext}"
-
-linux:
-  category: AudioVideo
-  target:
-    - target: AppImage
-      arch:
-        - x64
   artifactName: "${productName}-${version}-${arch}.${ext}"

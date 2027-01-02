@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'CuePilot — Voice-Directed Demo Studio for macOS, Windows & Linux',
+  title: 'CuePilot — Voice-Directed Demo Studio for macOS',
   description:
     'Generate or paste your walkthrough script, map inline actions onto your live web app, read from a word-highlighting teleprompter with free on-device speech tracking, and export 1080p 60fps MP4 demos.',
   icons: {

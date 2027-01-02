@@ -5,18 +5,18 @@
 <h1 align="center">CuePilot</h1>
 
 <p align="center">
-  <strong>AI-Directed Demo Studio for macOS &amp; Desktop</strong><br />
+  <strong>Voice-Directed Demo Studio for macOS</strong><br />
   Record cinematic product walkthroughs and run live demos without touching your mouse.
 </p>
 
 <p align="center">
   <a href="#-quick-start"><img src="https://img.shields.io/badge/Quick%20Start-5%20min-6366F1?style=for-the-badge&logo=rocket&logoColor=white" alt="Quick Start" /></a>
+  <img src="https://img.shields.io/badge/macOS-Apple%20Silicon%20%2B%20Intel-18181B?style=for-the-badge&logo=apple&logoColor=white" alt="macOS" />
   <img src="https://img.shields.io/badge/Electron-Desktop-18181B?style=for-the-badge&logo=electron&logoColor=9FEAF9" alt="Electron" />
   <img src="https://img.shields.io/badge/React%20%2B%20TypeScript-Vite-18181B?style=for-the-badge&logo=react&logoColor=61DAFB" alt="React + TypeScript" />
-  <img src="https://img.shields.io/badge/Gemini%20AI-Computer%20Use%20%2B%20Decisions-18181B?style=for-the-badge&logo=googlegemini&logoColor=8E75B2" alt="Gemini AI" />
-  <img src="https://img.shields.io/badge/Playwright-CDP-18181B?style=for-the-badge&logo=playwright&logoColor=2EAD33" alt="Playwright CDP" />
+  <img src="https://img.shields.io/badge/Apple%20Speech-On--Device-18181B?style=for-the-badge&logo=apple&logoColor=10B981" alt="Apple Speech On-Device" />
   <img src="https://img.shields.io/badge/FFmpeg-1080p%2060fps-18181B?style=for-the-badge&logo=ffmpeg&logoColor=007808" alt="FFmpeg 1080p 60fps" />
-  <img src="https://img.shields.io/badge/Tests-44%20Passing-10B981?style=for-the-badge&logo=vitest&logoColor=white" alt="44 Tests Passing" />
+  <img src="https://img.shields.io/badge/Tests-81%20Passing-10B981?style=for-the-badge&logo=vitest&logoColor=white" alt="81 Tests Passing" />
 </p>
 
 <p align="center">
@@ -81,32 +81,32 @@ flowchart LR
 
 ---
 
-## 📦 Download
+## 📦 Download (macOS)
 
-Download the latest pre-built desktop installer from **[GitHub Releases](../../releases/latest)**:
+Download the latest pre-built macOS installer from **[GitHub Releases](../../releases/latest)**:
 
 | Platform | Installer | Architecture |
 | :--- | :--- | :--- |
 | **macOS** | `CuePilot-x.y.z-arm64.dmg` | Apple Silicon (M1 / M2 / M3 / M4) |
 | **macOS** | `CuePilot-x.y.z-x64.dmg` | Intel Mac |
-| **Windows** | `CuePilot-Setup-x.y.z-x64.exe` | Windows 10 / 11 (x64) |
-| **Linux** | `CuePilot-x.y.z-x64.AppImage` | Linux (x64) |
 
+> **macOS-Only Focus:** CuePilot is currently built and maintained exclusively for **macOS** to take full advantage of native Apple Speech Recognition (~80ms real-time word tracking), native unified titlebars, and `setContentProtection` floating teleprompter windows.
+>
 > **macOS Gatekeeper Note (Unsigned Open-Source Builds):** If macOS says *"CuePilot cannot be opened because the developer cannot be verified"*, drag `CuePilot.app` into `/Applications` and run:
 > ```bash
 > xattr -cr /Applications/CuePilot.app
 > ```
 >
-> **API Key Setup (BYOK):** Launch CuePilot and open **Settings (⚙)** to paste your `GEMINI_API_KEY` (saved privately in your OS user data folder with `0600` permissions), or leave it blank to try **Simulation Mode** immediately.
+> **API Key Setup (Optional BYOK):** On-device macOS Speech Recognition and teleprompter tracking work 100% locally with zero API keys. Open **Settings (⚙)** to optionally add Gemini, OpenAI, Anthropic, local Ollama (for AI script generation), or ElevenLabs (for AI voiceover & instant voice cloning).
 
 ---
 
 ## ⚡ Quick Start (Run from Source)
 
 ### Prerequisites
+- **macOS** (Apple Silicon or Intel, with Xcode Command Line Tools for `swiftc`)
 - **Node.js** `24+`
-- **macOS** (native unified titlebar + traffic-light inset) or **Windows/Linux**
-- *(Optional)* A **Gemini API Key** for live Computer Use & Decisions API calls — CuePilot automatically runs in **Simulation Mode** if no key is configured.
+- *(Optional)* A **Gemini, OpenAI, Anthropic, Ollama, or ElevenLabs** key — CuePilot works locally with zero keys out of the box.
 
 ### Install & Launch
 
@@ -209,7 +209,7 @@ cuepilot/
 ```bash
 npm run typecheck                  # TypeScript verification (renderer + Electron main)
 npm run build                      # Production Vite + Electron bundle
-npm test                           # Run all 7 Vitest suites (44 tests)
+npm test                           # Run all 13 Vitest suites (81 tests)
 node tests/e2e/verify-milestones.mjs # Run live Electron + Playwright CDP + MP4 probe E2E
 ```
 

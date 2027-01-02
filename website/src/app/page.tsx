@@ -30,8 +30,6 @@ const RELEASES_URL = 'https://github.com/SadmanYasar/cuepilot/releases/latest';
 const REPO_URL = 'https://github.com/SadmanYasar/cuepilot';
 const XATTR_CMD = 'xattr -cr /Applications/CuePilot.app';
 
-type OsLabel = 'macOS' | 'Windows' | 'Linux';
-
 const WORKFLOW_STEPS = [
   {
     step: '01',
@@ -55,13 +53,13 @@ const WORKFLOW_STEPS = [
   },
   {
     step: '03',
-    title: 'Speak on cue. Export at 60fps.',
-    subtitle: '100% free offline speech tracking on macOS, Windows & Linux.',
+    title: 'Speak on cue. Polish & export at 60fps.',
+    subtitle: 'Instant on-device Apple Speech Recognition + dedicated Edit Studio.',
     description:
-      'Read from the docked or Float Under Camera teleprompter. On-device macOS Speech Recognition and offline Whisper (Windows/Linux) highlight every word you say and trigger Bezier actions on beat — then export a 1080p 60fps MP4.',
+      'Read from the docked or Float Under Camera teleprompter. On-device macOS Speech Recognition highlights every word you say in real time and triggers Bezier actions on beat — then automatically opens Edit Studio for gradient wallpapers, trim, and 1080p 60fps MP4 export.',
     image: '/cuepilot/assets/layers/scene4-export.webp',
-    badge: 'Offline Speech & 60fps MP4',
-    points: ['Zero-credit local speech on all 3 OSes', 'Editable Camera Timeline zoom keyframes', 'Local 1080p 60fps H.264 MP4 export'],
+    badge: 'macOS Speech & Edit Studio',
+    points: ['~80ms on-device Apple Speech tracking', 'Gradient wallpapers, padding, radius & trim', 'Local 1080p 60fps H.264 MP4 export'],
   },
 ];
 
@@ -75,19 +73,7 @@ const PLATFORMS = [
   {
     name: 'macOS (Intel)',
     detail: 'x86_64 · .dmg',
-    tag: 'Universal',
-    url: RELEASES_URL,
-  },
-  {
-    name: 'Windows',
-    detail: 'Windows 10/11 · .exe installer',
-    tag: 'x64',
-    url: RELEASES_URL,
-  },
-  {
-    name: 'Linux',
-    detail: 'Ubuntu, Fedora, Arch · .AppImage',
-    tag: 'x64',
+    tag: 'Intel Mac',
     url: RELEASES_URL,
   },
 ];
@@ -99,7 +85,7 @@ const FAQS = [
   },
   {
     q: 'Why does macOS say the app is from an unidentified developer?',
-    a: 'Community builds are not yet notarized with a paid Apple Developer certificate. After dragging CuePilot to Applications, run the one-line xattr command in the All Platforms modal to open it normally.',
+    a: 'Community builds are not yet notarized with a paid Apple Developer certificate. After dragging CuePilot to Applications, run the one-line xattr command in the macOS Installers modal to open it normally.',
   },
   {
     q: 'How does the teleprompter know when to click?',
@@ -112,17 +98,9 @@ const FAQS = [
 ];
 
 export default function HomePage() {
-  const [osLabel, setOsLabel] = useState<OsLabel>('macOS');
   const [showPlatforms, setShowPlatforms] = useState(false);
   const [showFaq, setShowFaq] = useState(false);
   const [copiedCmd, setCopiedCmd] = useState(false);
-
-  useEffect(() => {
-    const ua = navigator.userAgent.toLowerCase();
-    if (ua.includes('win')) setOsLabel('Windows');
-    else if (ua.includes('linux')) setOsLabel('Linux');
-    else setOsLabel('macOS');
-  }, []);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -232,14 +210,14 @@ export default function HomePage() {
                   className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-full bg-white px-6 py-3 text-sm font-semibold text-zinc-950 shadow-[0_0_32px_rgba(255,255,255,0.18)] hover:bg-zinc-200 transition-colors"
                 >
                   <ArrowDownToLine className="h-4 w-4" />
-                  <span>Download for {osLabel}</span>
+                  <span>Download for macOS</span>
                 </a>
                 <button
                   type="button"
                   onClick={() => setShowPlatforms(true)}
                   className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-full border border-white/[0.14] bg-white/[0.04] px-5 py-3 text-sm font-medium text-zinc-200 hover:bg-white/[0.09] transition-colors"
                 >
-                  <span>All Platforms</span>
+                  <span>Apple Silicon &amp; Intel</span>
                 </button>
               </div>
             </div>
@@ -335,10 +313,10 @@ export default function HomePage() {
             bgImage="/cuepilot/assets/layers/scene2-map.webp"
           />
           <BentoGridItem
-            title="100% Free Offline Speech Tracking"
-            description="On-device macOS Speech Recognition plus cross-platform local Whisper ONNX (Windows & Linux) highlight every word you speak and fire mapped actions at 0ms — zero API credits needed."
+            title="Real-Time On-Device macOS Speech"
+            description="Native Apple Speech Recognition highlights every word you speak in real time (~80ms) and fires mapped actions on beat — 100% locally with zero API credits needed."
             icon={<Mic className="h-5 w-5" />}
-            badge="macOS · Win · Linux"
+            badge="Apple Speech"
             bgImage="/cuepilot/assets/layers/scene3-speak.webp"
           />
           <BentoGridItem
@@ -362,10 +340,10 @@ export default function HomePage() {
             icon={<Sliders className="h-5 w-5" />}
           />
           <BentoGridItem
-            title="Local-First, Open Source & Auto-Updating"
-            description="GPL-3.0 licensed with in-app updates, one-click Copy Diagnostics, and native installers for macOS, Windows, and Linux."
+            title="Built for macOS, Open Source & Auto-Updating"
+            description="GPL-3.0 licensed with native Apple Silicon & Intel installers, Pre-Flight Readiness checks, in-app updates, and one-click Copy Diagnostics."
             icon={<Lock className="h-5 w-5" />}
-            badge="GPL-3.0"
+            badge="macOS · GPL-3.0"
             bgImage="/cuepilot/assets/layers/scene5-finale.webp"
           />
         </BentoGrid>
@@ -398,7 +376,7 @@ export default function HomePage() {
               className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-full bg-indigo-500 px-7 py-3.5 text-sm font-semibold text-white shadow-[0_0_40px_rgba(99,102,241,0.4)] hover:bg-indigo-400 transition-colors"
             >
               <ArrowDownToLine className="h-4 w-4" />
-              <span>Download for {osLabel}</span>
+              <span>Download for macOS</span>
             </a>
             <div className="flex items-center gap-2.5 w-full sm:w-auto justify-center">
               <button
@@ -406,7 +384,7 @@ export default function HomePage() {
                 onClick={() => setShowPlatforms(true)}
                 className="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 rounded-full border border-white/[0.14] bg-white/[0.05] px-5 py-3.5 text-sm font-medium text-zinc-200 hover:bg-white/[0.1] transition-colors"
               >
-                <span>All Platforms</span>
+                <span>macOS Installers</span>
               </button>
               <button
                 type="button"
@@ -422,9 +400,9 @@ export default function HomePage() {
           <div className="mt-10 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-xs text-zinc-500">
             <span>GPL-3.0 Open Source</span>
             <span>·</span>
-            <span>macOS · Windows · Linux</span>
+            <span>macOS (Apple Silicon &amp; Intel)</span>
             <span>·</span>
-            <span>On-Device Speech Tracking</span>
+            <span>On-Device Apple Speech</span>
           </div>
         </div>
       </section>

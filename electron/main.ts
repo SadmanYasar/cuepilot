@@ -1031,13 +1031,6 @@ function registerIpcHandlers(): void {
           speech: 'x-apple.systempreferences:com.apple.preference.security?Privacy_SpeechRecognition',
         };
         await shell.openExternal(urls[pane]);
-      } else if (process.platform === 'win32') {
-        const urls = {
-          microphone: 'ms-settings:privacy-microphone',
-          camera: 'ms-settings:privacy-webcam',
-          speech: 'ms-settings:privacy-speech',
-        };
-        await shell.openExternal(urls[pane]);
       }
     }
   );

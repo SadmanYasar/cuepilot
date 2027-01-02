@@ -73,12 +73,6 @@ jobs:
           - platform: macos
             os: macos-latest
             builder_args: "--mac dmg zip --arm64 --x64"
-          - platform: windows
-            os: windows-latest
-            builder_args: "--win nsis --x64"
-          - platform: linux
-            os: ubuntu-latest
-            builder_args: "--linux AppImage --x64"
 
     steps:
       - name: Checkout release tag
@@ -97,6 +91,14 @@ jobs:
 
       - name: Build renderer & Electron bundles
         run: npm run build
+
+      - name: Compile macOS on-device speech helper
+        run: |
+          mkdir -p build
+          swiftc -O scripts/macos-speech-helper.swift -o build/cuepilot-speech-helper \
+            -framework Foundation -framework AVFoundation -framework Speech \
+            -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __info_plist -Xlinker scripts/speech-helper-Info.plist
+          codesign -f -s - build/cuepilot-speech-helper
 
       - name: Package desktop installers
         shell: bash
@@ -127,7 +129,7 @@ jobs:
         run: |
           mkdir -p release-upload
           shopt -s nullglob
-          for f in release/*.dmg release/*.zip release/*.exe release/*.AppImage release/*.blockmap; do
+          for f in release/*.dmg release/*.zip release/*.blockmap; do
             cp "$f" release-upload/
           done
           (
