@@ -2,16 +2,41 @@ import Foundation
 import AVFoundation
 import Speech
 
+let args = CommandLine.arguments
+
+func argValue(_ flag: String) -> String? {
+    if let idx = args.firstIndex(of: flag), idx + 1 < args.count {
+        return args[idx + 1]
+    }
+    return nil
+}
+
+let outFilePath = argValue("--out")
+let stopFilePath = argValue("--stop-file")
+let parentPid: pid_t? = argValue("--parent-pid").flatMap { pid_t($0) }
+
+var outHandle: FileHandle? = nil
+if let path = outFilePath {
+    FileManager.default.createFile(atPath: path, contents: nil)
+    outHandle = FileHandle(forWritingAtPath: path)
+    outHandle?.seekToEndOfFile()
+}
+
 func emit(_ dict: [String: Any]) {
     if let data = try? JSONSerialization.data(withJSONObject: dict),
-       let line = String(data: data, encoding: .utf8) {
-        print(line)
-        fflush(stdout)
+       var line = String(data: data, encoding: .utf8) {
+        line.append("\n")
+        if let h = outHandle, let bytes = line.data(using: .utf8) {
+            h.write(bytes)
+            try? h.synchronize()
+        } else {
+            fputs(line, stdout)
+            fflush(stdout)
+        }
     }
 }
 
 // Parse optional --check-auth or --request-auth flag
-let args = CommandLine.arguments
 func statusString(_ s: SFSpeechRecognizerAuthorizationStatus) -> String {
     switch s {
     case .authorized: return "authorized"
@@ -24,23 +49,26 @@ func statusString(_ s: SFSpeechRecognizerAuthorizationStatus) -> String {
 
 if args.contains("--check-auth") {
     emit(["status": statusString(SFSpeechRecognizer.authorizationStatus())])
+    try? outHandle?.close()
     exit(0)
 }
 
 if args.contains("--request-auth") {
     SFSpeechRecognizer.requestAuthorization { authStatus in
         emit(["status": statusString(authStatus)])
+        try? outHandle?.close()
         exit(0)
     }
     RunLoop.main.run(until: Date(timeIntervalSinceNow: 30))
     emit(["status": statusString(SFSpeechRecognizer.authorizationStatus())])
+    try? outHandle?.close()
     exit(0)
 }
 
 // Parse optional --hints "word1,word2,..." argument for product vocabulary boosting
 var contextualHints: [String] = []
-if let idx = args.firstIndex(of: "--hints"), idx + 1 < args.count {
-    contextualHints = args[idx + 1]
+if let rawHints = argValue("--hints") {
+    contextualHints = rawHints
         .split(separator: ",")
         .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
         .filter { !$0.isEmpty }
@@ -225,12 +253,27 @@ guard let streamer = LocalSpeechStreamer() else {
 signal(SIGTERM) { _ in exit(0) }
 signal(SIGINT) { _ in exit(0) }
 
-// Exit cleanly if parent process closes stdin
-DispatchQueue.global(qos: .background).async {
-    while readLine() != nil {}
-    DispatchQueue.main.async {
-        streamer.stop()
-        exit(0)
+// Exit cleanly if parent process closes stdin (direct spawn mode)
+if outFilePath == nil {
+    DispatchQueue.global(qos: .background).async {
+        while readLine() != nil {}
+        DispatchQueue.main.async {
+            streamer.stop()
+            exit(0)
+        }
+    }
+}
+
+// Exit cleanly when stop-file appears or parent PID exits (LaunchServices .app mode)
+if stopFilePath != nil || parentPid != nil {
+    Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { _ in
+        let shouldStop = stopFilePath.map { FileManager.default.fileExists(atPath: $0) } ?? false
+        let parentGone = parentPid.map { kill($0, 0) != 0 } ?? false
+        if shouldStop || parentGone {
+            streamer.stop()
+            try? outHandle?.close()
+            exit(0)
+        }
     }
 }
 

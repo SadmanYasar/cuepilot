@@ -200,8 +200,77 @@ let lastTeleprompterState: TeleprompterSyncState | null = null;
 let micPromptOpen = false;
 let speechPromptOpen = false;
 let localSpeechProc: ChildProcessWithoutNullStreams | null = null;
+let localSpeechStopFile: string | null = null;
+let localSpeechOutFile: string | null = null;
+let localSpeechTailTimer: ReturnType<typeof setInterval> | null = null;
+
+function getSpeechAppBundlePath(speechBin: string): string | null {
+  const idx = speechBin.indexOf('.app/Contents/MacOS/');
+  return idx !== -1 ? speechBin.slice(0, idx + 4) : null;
+}
+
+async function runSpeechHelperAuth(
+  speechBin: string,
+  flag: '--check-auth' | '--request-auth',
+  timeoutMs: number
+): Promise<string> {
+  const bundlePath = getSpeechAppBundlePath(speechBin);
+  if (bundlePath) {
+    const tmpOut = path.join(
+      app.getPath('temp'),
+      `cuepilot-speech-auth-${Date.now()}-${Math.random().toString(36).slice(2)}.json`
+    );
+    try {
+      await execFileAsync('open', ['-W', '-n', bundlePath, '--args', flag, '--out', tmpOut], {
+        timeout: timeoutMs,
+      });
+      if (fs.existsSync(tmpOut)) {
+        const raw = fs.readFileSync(tmpOut, 'utf8').trim();
+        const parsed = JSON.parse(raw);
+        return String(parsed?.status || 'denied');
+      }
+      return 'denied';
+    } finally {
+      try {
+        if (fs.existsSync(tmpOut)) fs.unlinkSync(tmpOut);
+      } catch {
+        // ignore cleanup error
+      }
+    }
+  }
+  const { stdout } = await execFileAsync(speechBin, [flag], { timeout: timeoutMs });
+  const parsed = JSON.parse(stdout.trim());
+  return String(parsed?.status || 'denied');
+}
 
 function stopLocalSpeechProcess(): void {
+  if (localSpeechTailTimer) {
+    clearInterval(localSpeechTailTimer);
+    localSpeechTailTimer = null;
+  }
+  if (localSpeechStopFile) {
+    const stopFile = localSpeechStopFile;
+    const outFile = localSpeechOutFile;
+    localSpeechStopFile = null;
+    localSpeechOutFile = null;
+    try {
+      fs.writeFileSync(stopFile, 'stop');
+    } catch {
+      // ignore
+    }
+    setTimeout(() => {
+      try {
+        if (fs.existsSync(stopFile)) fs.unlinkSync(stopFile);
+      } catch {
+        // ignore
+      }
+      try {
+        if (outFile && fs.existsSync(outFile)) fs.unlinkSync(outFile);
+      } catch {
+        // ignore
+      }
+    }, 1500);
+  }
   if (!localSpeechProc) return;
   try {
     localSpeechProc.stdin.end();
@@ -879,6 +948,104 @@ function registerIpcHandlers(): void {
       args.push('--hints', hints.join(','));
     }
 
+    const handleParsedLine = (line: string) => {
+      if (!line) return;
+      try {
+        const parsed = JSON.parse(line);
+        sendToMain('cuepilot:local-speech-event', parsed);
+        if (parsed?.event === 'error' && parsed?.code === 'denied' && !speechPromptOpen) {
+          speechPromptOpen = true;
+          const parent = mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined;
+          const dialogOpts = {
+            type: 'warning' as const,
+            title: 'Speech Recognition Permission Required',
+            message: 'CuePilot needs macOS Speech Recognition permission to track your script locally.',
+            detail:
+              'Open System Settings → Privacy & Security → Speech Recognition, enable CuePilot Speech Helper, then press Record again.',
+            buttons: ['Open System Settings', 'Not Now'],
+            defaultId: 0,
+            cancelId: 1,
+          };
+          void (parent ? dialog.showMessageBox(parent, dialogOpts) : dialog.showMessageBox(dialogOpts))
+            .then((res) => {
+              if (res.response === 0) {
+                void shell.openExternal(
+                  'x-apple.systempreferences:com.apple.preference.security?Privacy_SpeechRecognition'
+                );
+              }
+            })
+            .finally(() => {
+              speechPromptOpen = false;
+            });
+        }
+      } catch {
+        // ignore non-JSON lines
+      }
+    };
+
+    // Launch via LaunchServices (`open -n CuePilotSpeech.app`) so macOS runs SFSpeechRecognizer
+    // under CuePilotSpeech.app's own authorized TCC permission instead of Electron/Terminal.
+    const bundlePath = getSpeechAppBundlePath(bin);
+    if (bundlePath) {
+      const id = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      const outFile = path.join(app.getPath('temp'), `cuepilot-speech-out-${id}.ndjson`);
+      const stopFile = path.join(app.getPath('temp'), `cuepilot-speech-stop-${id}`);
+      fs.writeFileSync(outFile, '');
+      localSpeechOutFile = outFile;
+      localSpeechStopFile = stopFile;
+
+      let readOffset = 0;
+      let remainder = '';
+      localSpeechTailTimer = setInterval(() => {
+        try {
+          const stat = fs.statSync(outFile);
+          if (stat.size <= readOffset) return;
+          const len = stat.size - readOffset;
+          const buf = Buffer.alloc(len);
+          const fd = fs.openSync(outFile, 'r');
+          try {
+            fs.readSync(fd, buf, 0, len, readOffset);
+          } finally {
+            fs.closeSync(fd);
+          }
+          readOffset = stat.size;
+          remainder += buf.toString('utf8');
+          let nl = remainder.indexOf('\n');
+          while (nl !== -1) {
+            const line = remainder.slice(0, nl).trim();
+            remainder = remainder.slice(nl + 1);
+            handleParsedLine(line);
+            nl = remainder.indexOf('\n');
+          }
+        } catch {
+          // file may not exist yet or was cleaned up
+        }
+      }, 40);
+
+      try {
+        await execFileAsync(
+          'open',
+          [
+            '-n',
+            bundlePath,
+            '--args',
+            '--out',
+            outFile,
+            '--stop-file',
+            stopFile,
+            '--parent-pid',
+            String(process.pid),
+            ...args,
+          ],
+          { timeout: 5000 }
+        );
+        return { ok: true };
+      } catch (err: any) {
+        stopLocalSpeechProcess();
+        return { ok: false, error: err?.message || String(err) };
+      }
+    }
+
     const proc = spawn(bin, args, { stdio: ['pipe', 'pipe', 'pipe'] });
     localSpeechProc = proc;
 
@@ -889,39 +1056,7 @@ function registerIpcHandlers(): void {
       while (nl !== -1) {
         const line = stdoutBuf.slice(0, nl).trim();
         stdoutBuf = stdoutBuf.slice(nl + 1);
-        if (line) {
-          try {
-            const parsed = JSON.parse(line);
-            sendToMain('cuepilot:local-speech-event', parsed);
-            if (parsed?.event === 'error' && parsed?.code === 'denied' && !speechPromptOpen) {
-              speechPromptOpen = true;
-              const parent = mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined;
-              const dialogOpts = {
-                type: 'warning' as const,
-                title: 'Speech Recognition Permission Required',
-                message: 'CuePilot needs macOS Speech Recognition permission to track your script locally.',
-                detail:
-                  'Open System Settings → Privacy & Security → Speech Recognition, enable CuePilot (or your terminal/IDE when running from source), then press Record again.',
-                buttons: ['Open System Settings', 'Not Now'],
-                defaultId: 0,
-                cancelId: 1,
-              };
-              void (parent ? dialog.showMessageBox(parent, dialogOpts) : dialog.showMessageBox(dialogOpts))
-                .then((res) => {
-                  if (res.response === 0) {
-                    void shell.openExternal(
-                      'x-apple.systempreferences:com.apple.preference.security?Privacy_SpeechRecognition'
-                    );
-                  }
-                })
-                .finally(() => {
-                  speechPromptOpen = false;
-                });
-            }
-          } catch {
-            // ignore non-JSON stdout lines
-          }
-        }
+        handleParsedLine(line);
         nl = stdoutBuf.indexOf('\n');
       }
     });
@@ -982,9 +1117,8 @@ function registerIpcHandlers(): void {
     let nativeSpeechAvailable = false;
     if (speechBin) {
       try {
-        const { stdout } = await execFileAsync(speechBin, ['--check-auth'], { timeout: 2000 });
-        const parsed = JSON.parse(stdout.trim());
-        nativeSpeechAvailable = parsed?.status === 'authorized';
+        const status = await runSpeechHelperAuth(speechBin, '--check-auth', 5000);
+        nativeSpeechAvailable = status === 'authorized';
       } catch {
         nativeSpeechAvailable = false;
       }
@@ -1006,28 +1140,7 @@ function registerIpcHandlers(): void {
       return { granted: false, status: 'unavailable' };
     }
     try {
-      // If wrapped in a .app bundle, launch via `open -W -n` so macOS TCC treats it as its own
-      // responsible app (otherwise macOS silently denies unbundled child processes in dev mode).
-      const appBundleIdx = speechBin.indexOf('.app/Contents/MacOS/');
-      if (appBundleIdx !== -1) {
-        const appBundlePath = speechBin.slice(0, appBundleIdx + 4);
-        await execFileAsync('open', ['-W', '-n', appBundlePath, '--args', '--request-auth'], {
-          timeout: 35000,
-        });
-        const { stdout } = await execFileAsync(speechBin, ['--check-auth'], { timeout: 3000 });
-        const parsed = JSON.parse(stdout.trim());
-        const status = String(parsed?.status || 'denied');
-        if (status === 'denied' || status === 'restricted') {
-          await shell.openExternal(
-            'x-apple.systempreferences:com.apple.preference.security?Privacy_SpeechRecognition',
-          );
-        }
-        return { granted: status === 'authorized', status };
-      }
-
-      const { stdout } = await execFileAsync(speechBin, ['--request-auth'], { timeout: 35000 });
-      const parsed = JSON.parse(stdout.trim());
-      const status = String(parsed?.status || 'denied');
+      const status = await runSpeechHelperAuth(speechBin, '--request-auth', 35000);
       if (status === 'denied' || status === 'restricted') {
         await shell.openExternal(
           'x-apple.systempreferences:com.apple.preference.security?Privacy_SpeechRecognition',
